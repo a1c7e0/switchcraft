@@ -146,7 +146,12 @@ void LauncherSession::start_task(const std::string &t, LauncherJob::Work w,
       services_.network_begin();
     network_ready = true;
   }
-  job.start(t, std::move(w));
+  job.start(t, [work = std::move(w)](const DownloadCallbacks &cb) {
+    struct TransportGuard {
+      ~TransportGuard() { cleanup_thread_download_transport(); }
+    } guard;
+    return work(cb);
+  });
   task_seen_ = false;
   last_progress_.clear();
   view.transfer = TransferView{};

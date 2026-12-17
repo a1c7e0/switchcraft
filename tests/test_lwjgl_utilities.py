@@ -132,6 +132,12 @@ JNIEXPORT jint JNICALL Java_LwjglUtilityReference_checkProvider(JNIEnv *env, jcl
         !sc_lwjgl_utilities_lookup("lwjgl_vma", "Java_org_lwjgl_util_vma_Vma_nvmaCreateAllocator") ||
         sc_lwjgl_utilities_lookup("lwjgl_vma", "Java_org_lwjgl_stb_STBImage_nstbi_1load_1from_1memory__JIJJJI") ||
         sc_lwjgl_utilities_lookup("lwjgl_stb", "JNI_OnLoad_missing") ||
+        sc_lwjgl_utilities_lookup("lwjgl_stb", "A_before") ||
+        sc_lwjgl_utilities_lookup("lwjgl_stb", "zzzz_after") ||
+        sc_lwjgl_utilities_lookup("lwjgl_vma", "A_before") ||
+        sc_lwjgl_utilities_lookup("lwjgl_vma", "zzzz_after") ||
+        sc_lwjgl_utilities_lookup(NULL, "A_before") ||
+        sc_lwjgl_utilities_lookup(NULL, "zzzz_after") ||
         sc_lwjgl_utilities_lookup(NULL, "JNI_OnLoad_missing")) return 3;
     JavaVM *vm = NULL;
     if ((*env)->GetJavaVM(env, &vm) != JNI_OK || vm == NULL) return 4;

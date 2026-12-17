@@ -257,7 +257,7 @@ def build_cross(source: Path) -> dict:
                  "-DALSOFT_BACKEND_COREAUDIO=OFF", "-DALSOFT_BACKEND_SOLARIS=OFF",
                  "-DALSOFT_EMBED_HRTF_DATA=OFF"]
     run_logged(configure, BUILD / "cmake-configure.log")
-    run_logged([str(cmake), "--build", str(OPENAL_BUILD), "--target", "OpenAL", "--parallel", "2"],
+    run_logged([str(cmake), "--build", str(OPENAL_BUILD), "--target", "OpenAL", "--parallel", str(os.cpu_count() or 2)],
                BUILD / "openal-build.log")
 
     config = OPENAL_BUILD / "config_backends.h"

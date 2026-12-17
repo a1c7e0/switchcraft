@@ -55,6 +55,34 @@ void save_config(const std::string &path,const Config &c) {
     j["minecraft_root"]=c.root;j["version"]=c.version;j["runtime"]=c.runtime;j["graphics"]=c.graphics;j["heap_mib"]=c.heap_mib;
     save_json_atomic(path,j);
 }
+void replace_regular_file(const std::string &staged_path,const std::string &target_path,
+                          int (*rename_fn)(const char *,const char *)) {
+    if(!rename_fn)rename_fn=std::rename;
+    struct stat st{};
+    const int rc=::lstat(target_path.c_str(),&st);
+    if(rc!=0&&errno!=ENOENT)throw std::runtime_error("Cannot inspect destination file");
+    if(rc==0&&(!S_ISREG(st.st_mode)||S_ISLNK(st.st_mode)))throw std::runtime_error("Refusing non-regular destination");
+    if(rename_fn(staged_path.c_str(),target_path.c_str())==0)return;
+    if(errno!=EEXIST||rc!=0)throw std::runtime_error("Cannot commit file");
+    std::string backup;
+    bool found=false;
+    for(unsigned attempt=0;attempt<1024;++attempt){
+        backup=target_path+".scbak."+std::to_string(attempt);
+        struct stat bst{};
+        if(::lstat(backup.c_str(),&bst)!=0){
+            if(errno==ENOENT){found=true;break;}
+            throw std::runtime_error("Cannot inspect replacement backup path");
+        }
+    }
+    if(!found)throw std::runtime_error("Cannot allocate replacement backup path");
+    if(rename_fn(target_path.c_str(),backup.c_str())!=0)
+        throw std::runtime_error("Cannot stage existing file for replacement");
+    if(rename_fn(staged_path.c_str(),target_path.c_str())!=0){
+        (void)rename_fn(backup.c_str(),target_path.c_str());
+        throw std::runtime_error("Cannot commit replacement file");
+    }
+    (void)::unlink(backup.c_str());
+}
 void save_json_atomic(const std::string &path,const Json &value) {
     struct stat st{};
     if(lstat(path.c_str(),&st)==0&&!S_ISREG(st.st_mode))throw std::runtime_error("Refusing non-regular JSON destination");
@@ -70,7 +98,13 @@ void save_json_atomic(const std::string &path,const Json &value) {
     bool ok=true;size_t done=0;
     while(done<data.size()){ssize_t n=write(fd,data.data()+done,data.size()-done);if(n<0&&errno==EINTR)continue;if(n<=0){ok=false;break;}done+=size_t(n);}
     bool flushed=fsync(fd)==0;bool closed=close(fd)==0;
-    if(!ok||!flushed||!closed||std::rename(temporary.c_str(),path.c_str())!=0){unlink(temporary.c_str());throw std::runtime_error("Cannot commit JSON file");}
+    if(!ok||!flushed||!closed){unlink(temporary.c_str());throw std::runtime_error("Cannot commit JSON file");}
+    try{
+        replace_regular_file(temporary,path);
+    }catch(...){
+        unlink(temporary.c_str());
+        throw std::runtime_error("Cannot commit JSON file");
+    }
 }
 std::vector<std::string> scan_versions(const std::string &root) {
     std::vector<std::string> result;DIR *dir=opendir((root+"/versions").c_str());

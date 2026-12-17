@@ -18,7 +18,7 @@ jobs:
       - name: Install host network-test dependencies
         run: |
           if command -v apt-get >/dev/null; then
-            apt-get update && apt-get install -y --no-install-recommends pkg-config libcurl4-openssl-dev libssl-dev openssl
+            apt-get update && apt-get install -y --no-install-recommends pkg-config libcurl4-openssl-dev libssl-dev openssl mesa-vulkan-drivers
           else
             pacman -S --needed --noconfirm pkgconf curl openssl
           fi

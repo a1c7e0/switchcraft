@@ -33,11 +33,20 @@ int sc_font_audio_available(const char *module) {
 
 uintptr_t sc_font_audio_lookup(const char *module, const char *name) {
     const struct sc_font_audio_table *table = find_table(module);
-    size_t i;
+    size_t lo = 0;
+    size_t hi;
     if (table == NULL || name == NULL) return 0;
-    for (i = 0; i < table->count; ++i)
-        if (strcmp(name, table->exports[i].name) == 0)
-            return (uintptr_t)table->exports[i].address;
+    hi = table->count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(name, table->exports[mid].name);
+        if (cmp == 0)
+            return (uintptr_t)table->exports[mid].address;
+        if (cmp < 0)
+            hi = mid;
+        else
+            lo = mid + 1;
+    }
     return 0;
 }
 

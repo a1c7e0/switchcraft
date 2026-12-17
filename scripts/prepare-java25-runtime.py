@@ -83,7 +83,8 @@ def main():
     if marker.exists() and json.loads(marker.read_text())==expected:
         verify_unpacked(target)
         print('Java 25 SDK and instrument runtime input hashes verified:',PIN);return
-    if target.exists():raise RuntimeError('Existing generated SDK differs; move build/java25-integrated aside before rebuilding')
+    if target.exists() and not marker.exists():
+        raise RuntimeError('Existing generated SDK differs; move build/java25-integrated aside before rebuilding')
     with tempfile.TemporaryDirectory(dir=ROOT/'build',prefix='java25-prepare-') as directory:
         temp=pathlib.Path(directory)
         for name,dest in [(files[0],'sdk'),(files[1],'runtime')]:
@@ -91,6 +92,8 @@ def main():
             with tarfile.open(JAVA/'dist'/name) as archive:archive.extractall(d,filter='data')
         verify_unpacked(temp)
         marker_tmp=temp/'verified-inputs.json';marker_tmp.write_text(json.dumps(expected,indent=2)+'\n')
+        if target.exists():
+            shutil.rmtree(target)
         temp.rename(target)
     print('Java 25 SDK and instrument runtime input hashes verified:',PIN)
 if __name__=='__main__':main()

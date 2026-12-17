@@ -47,7 +47,7 @@ class DownloadTests(unittest.TestCase):
         cls.build = tempfile.TemporaryDirectory()
         cls.binary = Path(cls.build.name) / "download-host"
         flags = subprocess.check_output(["pkg-config", "--cflags", "--libs", "libcurl", "openssl"], text=True)
-        subprocess.run(["g++", "-std=c++17", "-O2", "-I", str(ROOT / "src"),
+        subprocess.run(["g++", "-std=c++17", "-O2", "-pthread", "-I", str(ROOT / "src"),
                         str(ROOT / "src/download.cpp"), str(ROOT / "tests/download_host.cpp"),
                         "-o", str(cls.binary), *shlex.split(flags)], check=True)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -224,6 +224,30 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual(valid.returncode, 0, valid.stderr)
             self.assertEqual(invalid.returncode, 3)
             self.assertEqual(path.read_bytes(), payload)
+
+    def test_horizon_root_parent_directory(self):
+        result = self.call("parents")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["sdmc:/", "romfs:/a", "/", "."])
+
+    def test_verify_file_size_fast_reject_and_dual_sha256(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "artifact.bin"
+            payload = b"dual-digest-payload"
+            path.write_bytes(payload)
+            sha1 = hashlib.sha1(payload).hexdigest()
+            sha256 = hashlib.sha256(payload).hexdigest()
+            matched = self.call("verify-with-sha256", path, "sha1", sha1, len(payload))
+            self.assertEqual(matched.returncode, 0, matched.stderr)
+            self.assertEqual(matched.stdout.strip(), f"valid sha256={sha256}")
+            wrong_size = self.call("verify-with-sha256", path, "sha1", sha1, len(payload) + 1)
+            self.assertEqual(wrong_size.returncode, 3)
+            self.assertEqual(wrong_size.stdout.strip(), "invalid")
+
+    def test_worker_thread_transport_cleanup_and_shutdown(self):
+        result = self.call("thread-cleanup", self.tls_base + "/text", 100, "https-test", self.cert)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '{"ok":true}')
 
 
 if __name__ == "__main__":

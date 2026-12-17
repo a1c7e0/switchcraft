@@ -16,5 +16,5 @@ build=ROOT/'build/sdl3'
 subprocess.run([str(cmake),'-S',str(source),'-B',str(build),'-G','Unix Makefiles','-DCMAKE_TOOLCHAIN_FILE='+str(dk/'cmake/Switch.cmake'),
     '-DSDL_SHARED=OFF','-DSDL_STATIC=ON','-DSDL_VULKAN=ON','-DSDL_OPENGL=OFF','-DSDL_OPENGLES=OFF','-DSDL_RENDER=OFF','-DSDL_GPU=OFF','-DSDL_TESTS=OFF','-DSDL_EXAMPLES=OFF',
     '-DSDL_SWITCH_VULKAN_LIBRARY='+str(ROOT/'.deps/nvk/lib/libvulkan.a'),'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_INSTALL_PREFIX='+str(ROOT/'.deps/sdl3')],check=True)
-subprocess.run([str(cmake),'--build',str(build),'-j4'],check=True);subprocess.run([str(cmake),'--install',str(build)],check=True)
+subprocess.run([str(cmake),'--build',str(build),f'-j{os.cpu_count() or 2}'],check=True);subprocess.run([str(cmake),'--install',str(build)],check=True)
 (ROOT/'build/sdl3.stamp').write_text(digest+'\n')

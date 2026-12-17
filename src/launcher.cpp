@@ -98,6 +98,7 @@ int main() {
         sc_log("Launcher startup: %s\n", e.what());
     }
     bool dirty = true, touched = false;
+    int pending_presents = 2;
     u64 keys = 0, last_dir = 0;
     uint64_t repeat_at = 0;
     int minute = -1;
@@ -117,6 +118,7 @@ int main() {
         } catch (const std::exception &e) {
             view.notice = e.what();
             sc_log("Task update: %s\n", e.what());
+            dirty = true;
         }
         if (app.exit_when_idle && !view.transfer.active)
             break;
@@ -207,14 +209,25 @@ int main() {
         if (dirty) {
             draw_launcher(canvas, view);
             dirty = false;
+            pending_presents = 2;
         }
-        u32 stride = 0;
-        void *out = framebufferBegin(&fb, &stride);
-        if (out)
-            for (int y = 0; y < H; y++)
-                std::memcpy(static_cast<uint8_t *>(out) + y * stride, pixels.data() + y * W,
-                            W * sizeof(uint32_t));
-        framebufferEnd(&fb);
+        if (pending_presents > 0) {
+            u32 stride = 0;
+            void *out = framebufferBegin(&fb, &stride);
+            if (out) {
+                if (stride == static_cast<u32>(W * sizeof(uint32_t))) {
+                    std::memcpy(out, pixels.data(), static_cast<size_t>(W) * H * sizeof(uint32_t));
+                } else {
+                    for (int y = 0; y < H; y++)
+                        std::memcpy(static_cast<uint8_t *>(out) + y * stride, pixels.data() + y * W,
+                                    W * sizeof(uint32_t));
+                }
+            }
+            framebufferEnd(&fb);
+            --pending_presents;
+        } else {
+            svcSleepThread(16000000ULL);
+        }
     }
     try {
         app.finish();

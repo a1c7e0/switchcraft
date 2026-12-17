@@ -171,14 +171,27 @@ int main(void){
     snprintf(vm_stderr,sizeof(vm_stderr),SC_LOGS "/switchcraft-java25-vm-%llu-stderr.log",attempt);
     sc_log("STAGE VM output redirect; worker join pauses UI. HOME can close a stalled application.\nstdout=%s\nstderr=%s\n",vm_stdout,vm_stderr);consoleUpdate(NULL);
     fflush(stdout);fflush(stderr);sc_log_console(false);
+    FILE *probe_out=fopen(vm_stdout,"a");
+    if(!probe_out){
+        sc_log_console(true);sc_log("VM stdout redirect failed errno=%d\n",errno);goto done;
+    }
+    fclose(probe_out);
+    FILE *probe_err=fopen(vm_stderr,"a");
+    if(!probe_err){
+        sc_log_console(true);sc_log("VM stderr redirect failed errno=%d\n",errno);goto done;
+    }
+    fclose(probe_err);
     if(!freopen(vm_stdout,"a",stdout)){
-        sc_log("VM stdout redirect failed errno=%d\n",errno);goto done;
+        (void)freopen("/dev/null","a",stdout);
+        sc_log_console(true);sc_log("VM stdout redirect failed errno=%d\n",errno);goto done;
     }
     if(!freopen(vm_stderr,"a",stderr)){
-        sc_log("VM stderr redirect failed errno=%d\n",errno);goto done;
+        (void)freopen("/dev/null","a",stderr);
+        sc_log_console(true);sc_log("VM stderr redirect failed errno=%d\n",errno);goto done;
     }
     if(setvbuf(stdout,NULL,_IOLBF,0)||setvbuf(stderr,NULL,_IOLBF,0)){
-        sc_log("VM output buffering failed; startup skipped\n");goto done;
+        (void)freopen("/dev/null","a",stdout);(void)freopen("/dev/null","a",stderr);
+        sc_log_console(true);sc_log("VM output buffering failed; startup skipped\n");goto done;
     }
     rc=threadCreate(&worker,run_vm,NULL,NULL,4u*1024u*1024u,0x2c,-2);
     sc_log("STAGE worker create Result=0x%x\n",rc);

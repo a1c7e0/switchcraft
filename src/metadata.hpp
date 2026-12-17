@@ -1,5 +1,6 @@
 #pragma once
 #include "json.hpp"
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,8 @@ struct Config {
     unsigned heap_mib=512;
 };
 Json read_json(const std::string &path);
+void replace_regular_file(const std::string &staged_path,const std::string &target_path,
+                          int (*rename_fn)(const char *,const char *)=std::rename);
 void save_json_atomic(const std::string &path,const Json &value);
 bool file_exists(const std::string &path);
 bool safe_id(const std::string &id);

@@ -27,9 +27,13 @@ extern "C" {
 
 namespace sc {
 namespace {
+struct CurlSlot {
+    CURL *handle = nullptr;
+};
+
 struct CurlRegistry {
     std::mutex mutex;
-    std::vector<CURL **> handles;
+    std::vector<std::shared_ptr<CurlSlot>> slots;
     bool initialized = false;
 };
 
@@ -40,21 +44,32 @@ CurlRegistry &curl_registry() {
     return *registry;
 }
 
-struct ThreadCurl {
-    CURL *handle = nullptr;
-    ~ThreadCurl() {
-        auto &registry = curl_registry();
-        std::lock_guard<std::mutex> lock(registry.mutex);
-        if (handle)
-            curl_easy_cleanup(handle);
-        auto it = std::find(registry.handles.begin(), registry.handles.end(), &handle);
-        if (it != registry.handles.end())
-            registry.handles.erase(it);
+void release_slot(const std::shared_ptr<CurlSlot> &slot) {
+    if (!slot)
+        return;
+    auto &registry = curl_registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    if (slot->handle) {
+        curl_easy_cleanup(slot->handle);
+        slot->handle = nullptr;
     }
+    auto it = std::find(registry.slots.begin(), registry.slots.end(), slot);
+    if (it != registry.slots.end())
+        registry.slots.erase(it);
+}
+
+struct ThreadCurl {
+    std::shared_ptr<CurlSlot> slot = std::make_shared<CurlSlot>();
+    ~ThreadCurl() { release_slot(slot); }
 };
 
-CURL *get_thread_curl() {
+ThreadCurl &thread_curl_state() {
     static thread_local ThreadCurl local;
+    return local;
+}
+
+CURL *get_thread_curl() {
+    auto &local = thread_curl_state();
     auto &registry = curl_registry();
     std::lock_guard<std::mutex> lock(registry.mutex);
     if (!registry.initialized) {
@@ -62,13 +77,14 @@ CURL *get_thread_curl() {
             throw std::runtime_error("Cannot initialize HTTPS transport");
         registry.initialized = true;
     }
-    if (!local.handle) {
-        local.handle = curl_easy_init();
-        if (!local.handle)
+    if (!local.slot->handle) {
+        local.slot->handle = curl_easy_init();
+        if (!local.slot->handle)
             throw std::runtime_error("Cannot create HTTPS request");
-        registry.handles.push_back(&local.handle);
+        if (std::find(registry.slots.begin(), registry.slots.end(), local.slot) == registry.slots.end())
+            registry.slots.push_back(local.slot);
     }
-    return local.handle;
+    return local.slot->handle;
 }
 
 std::string lower(std::string value) {
@@ -162,11 +178,14 @@ class Digest {
 #endif
 };
 
-std::string hash_file(const std::string &path, const std::string &algorithm, uint64_t &size) {
+void hash_file_dual(const std::string &path, const std::string &algorithm, uint64_t &size,
+                    std::string &primary_hash, std::string *sha256_hash) {
     std::ifstream in(path, std::ios::binary);
     if (!in)
         throw std::runtime_error("Cannot read existing destination");
-    Digest digest(algorithm);
+    const bool dual = sha256_hash != nullptr && algorithm != "sha256";
+    Digest primary(algorithm);
+    std::unique_ptr<Digest> secondary = dual ? std::make_unique<Digest>("sha256") : nullptr;
     std::array<char, 64 * 1024> buffer{};
     size = 0;
     while (in) {
@@ -174,12 +193,29 @@ std::string hash_file(const std::string &path, const std::string &algorithm, uin
         const auto count = in.gcount();
         if (count > 0) {
             size += static_cast<uint64_t>(count);
-            digest.update(buffer.data(), static_cast<size_t>(count));
+            primary.update(buffer.data(), static_cast<size_t>(count));
+            if (secondary)
+                secondary->update(buffer.data(), static_cast<size_t>(count));
         }
     }
     if (!in.eof())
         throw std::runtime_error("Cannot read existing destination");
-    return digest.finish();
+    primary_hash = primary.finish();
+    if (sha256_hash)
+        *sha256_hash = secondary ? secondary->finish() : primary_hash;
+}
+
+std::string parent_directory_impl(const std::string &target) {
+    const auto slash = target.find_last_of('/');
+    if (slash == std::string::npos)
+        return ".";
+    if (slash == 0)
+        return "/";
+    const auto colon = target.find(":/");
+    if (colon != std::string::npos && colon > 0 && colon <= 31 &&
+        target.find('/') == colon + 1 && slash == colon + 1)
+        return target.substr(0, slash + 1);
+    return target.substr(0, slash);
 }
 
 void validate_target(const std::string &target) {
@@ -188,10 +224,7 @@ void validate_target(const std::string &target) {
     struct stat st{};
     if (lstat(target.c_str(), &st) == 0 && (!S_ISREG(st.st_mode) || S_ISLNK(st.st_mode)))
         throw std::runtime_error("Download destination is not a regular file");
-    std::string parent = ".";
-    const auto slash = target.find_last_of('/');
-    if (slash != std::string::npos)
-        parent = slash == 0 ? "/" : target.substr(0, slash);
+    const std::string parent = parent_directory_impl(target);
     if (lstat(parent.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
         throw std::runtime_error("Download destination directory is unavailable");
 }
@@ -200,6 +233,7 @@ struct Transfer {
     int fd = -1;
     std::string text;
     Digest *digest = nullptr;
+    Digest *secondary_digest = nullptr;
     uint64_t bytes = 0;
     uint64_t max_bytes = 0;
     uint64_t total = 0;
@@ -234,6 +268,8 @@ size_t receive_data(char *ptr, size_t size, size_t nmemb, void *opaque) {
     if (t.digest) {
         try {
             t.digest->update(ptr, count);
+            if (t.secondary_digest)
+                t.secondary_digest->update(ptr, count);
         } catch (const std::exception &e) {
             t.error = e.what();
             return 0;
@@ -323,10 +359,7 @@ std::string expected_lower(const std::string &hash, const std::string &algorithm
 }
 
 void sync_parent(const std::string &target) {
-    std::string parent = ".";
-    const auto slash = target.find_last_of('/');
-    if (slash != std::string::npos)
-        parent = slash == 0 ? "/" : target.substr(0, slash);
+    const std::string parent = parent_directory_impl(target);
     int fd = open(parent.c_str(), O_RDONLY);
     if (fd >= 0) {
         (void)fsync(fd);
@@ -435,11 +468,16 @@ DownloadStats download_verified(const DownloadRequest &r, const DownloadCallback
     if (lstat(r.target.c_str(), &existing) == 0) {
         if (!S_ISREG(existing.st_mode) || S_ISLNK(existing.st_mode))
             throw std::runtime_error("Refusing unexpected destination file");
-        uint64_t old_size = 0;
-        const std::string old_hash = hash_file(r.target, algorithm, old_size);
-        if (old_hash == expected && (!r.expected_size || old_size == r.expected_size))
-            return {old_size, algorithm == "sha256" ? old_hash : hash_file(r.target, "sha256", old_size), 0,
-                    true};
+        const bool size_mismatch =
+            r.expected_size && (existing.st_size < 0 || static_cast<uint64_t>(existing.st_size) != r.expected_size);
+        if (!size_mismatch) {
+            uint64_t old_size = 0;
+            std::string old_hash;
+            std::string old_sha256;
+            hash_file_dual(r.target, algorithm, old_size, old_hash, &old_sha256);
+            if (old_hash == expected && (!r.expected_size || old_size == r.expected_size))
+                return {old_size, std::move(old_sha256), 0, true};
+        }
         if (!r.repair_corrupt)
             throw std::runtime_error("Existing destination failed integrity check; refusing replacement");
     } else if (errno != ENOENT)
@@ -464,8 +502,11 @@ DownloadStats download_verified(const DownloadRequest &r, const DownloadCallback
     std::string last_error;
     for (unsigned attempt = 1; attempt <= r.retries + 1; ++attempt) {
         std::unique_ptr<Digest> digest;
+        std::unique_ptr<Digest> secondary_digest;
         try {
             digest = std::make_unique<Digest>(algorithm);
+            if (algorithm != "sha256")
+                secondary_digest = std::make_unique<Digest>("sha256");
         } catch (...) {
             if (owns_journal)
                 std::remove(owner.c_str());
@@ -480,6 +521,7 @@ DownloadStats download_verified(const DownloadRequest &r, const DownloadCallback
         Transfer transfer;
         transfer.fd = part_fd;
         transfer.digest = digest.get();
+        transfer.secondary_digest = secondary_digest.get();
         transfer.max_bytes = r.max_bytes;
         transfer.callbacks = callbacks;
         long status = 0;
@@ -498,9 +540,12 @@ DownloadStats download_verified(const DownloadRequest &r, const DownloadCallback
         if (!flush_ok || !close_ok)
             transfer.error = "Cannot flush download temporary file";
         std::string actual;
+        std::string sha256;
         if (transfer.error.empty() && result == CURLE_OK && status >= 200 && status < 300) {
             try {
                 actual = digest->finish();
+                if (actual == expected && (!r.expected_size || transfer.bytes == r.expected_size))
+                    sha256 = secondary_digest ? secondary_digest->finish() : actual;
             } catch (const std::exception &e) {
                 transfer.error = e.what();
             }
@@ -545,9 +590,7 @@ DownloadStats download_verified(const DownloadRequest &r, const DownloadCallback
             if (owns_journal)
                 std::remove(owner.c_str());
             sync_parent(r.target);
-            uint64_t verified_size = transfer.bytes;
-            const auto sha256 = algorithm == "sha256" ? actual : hash_file(r.target, "sha256", verified_size);
-            return {transfer.bytes, sha256, attempt, false};
+            return {transfer.bytes, std::move(sha256), attempt, false};
         }
         last_error = transfer.error;
         std::remove(part.c_str());
@@ -581,6 +624,8 @@ DownloadStats download_verified(const DownloadRequest &r, const DownloadCallback
     throw std::runtime_error(last_error.empty() ? "Download failed" : last_error);
 }
 
+std::string download_parent_directory(const std::string &target) { return parent_directory_impl(target); }
+
 bool verify_file(const std::string &path, const std::string &algorithm, const std::string &expected_hash,
                  uint64_t expected_size) {
     const std::string normalized = lower(algorithm);
@@ -588,21 +633,46 @@ bool verify_file(const std::string &path, const std::string &algorithm, const st
     struct stat st{};
     if (lstat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode))
         return false;
+    if (expected_size && (st.st_size < 0 || static_cast<uint64_t>(st.st_size) != expected_size))
+        return false;
     uint64_t size = 0;
-    const std::string actual = hash_file(path, normalized, size);
+    std::string actual;
+    hash_file_dual(path, normalized, size, actual, nullptr);
     return actual == expected && (!expected_size || size == expected_size);
 }
+
+bool verify_file_with_sha256(const std::string &path, const std::string &algorithm, const std::string &expected_hash,
+                             uint64_t expected_size, std::string &out_sha256) {
+    out_sha256.clear();
+    const std::string normalized = lower(algorithm);
+    const std::string expected = expected_lower(expected_hash, normalized);
+    struct stat st{};
+    if (lstat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode))
+        return false;
+    if (expected_size && (st.st_size < 0 || static_cast<uint64_t>(st.st_size) != expected_size))
+        return false;
+    uint64_t size = 0;
+    std::string actual;
+    std::string sha256;
+    hash_file_dual(path, normalized, size, actual, &sha256);
+    if (actual != expected || (expected_size && size != expected_size))
+        return false;
+    out_sha256 = std::move(sha256);
+    return true;
+}
+
+void cleanup_thread_download_transport() { release_slot(thread_curl_state().slot); }
 
 void shutdown_download_transport() {
     auto &registry = curl_registry();
     std::lock_guard<std::mutex> lock(registry.mutex);
-    for (CURL **handle : registry.handles) {
-        if (handle && *handle) {
-            curl_easy_cleanup(*handle);
-            *handle = nullptr;
+    for (const auto &slot : registry.slots) {
+        if (slot && slot->handle) {
+            curl_easy_cleanup(slot->handle);
+            slot->handle = nullptr;
         }
     }
-    registry.handles.clear();
+    registry.slots.clear();
     if (registry.initialized) {
         curl_global_cleanup();
         registry.initialized = false;

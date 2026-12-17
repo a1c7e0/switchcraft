@@ -169,7 +169,7 @@ def build_private_host_libffi(out: pathlib.Path) -> tuple[pathlib.Path, pathlib.
         subprocess.run([str(configure), "--disable-shared", "--enable-static", "--disable-docs", "--with-pic",
                         "CFLAGS=-O2 -fPIC"], cwd=build, check=True)
         configured_pin.write_text(pin["sha256"] + "\n")
-    subprocess.run(["make", "-j4"], cwd=build, check=True)
+    subprocess.run(["make", f"-j{os.cpu_count() or 2}"], cwd=build, check=True)
     include = build / "include"
     lib_candidates = [build / ".libs/libffi.a", build / "src/.libs/libffi.a"]
     libffi = next((candidate for candidate in lib_candidates if candidate.is_file()), None)

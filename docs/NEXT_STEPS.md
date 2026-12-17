@@ -1,21 +1,10 @@
-# Next steps
+# Next Steps
 
-1. Run native input/SD/memory/thread checks, then return vulkan-present base-profile
-   JSON and SDL3/VI presentation/gamepad logs from the physical Switch. Preserve
-   package hashes, application-mode status, firmware/Atmosphère and crash reports.
-2. Run ffi-test integer/mixed downcalls, then W^X upcall closure. A libnx permission
-   error is evidence to fix through supported APIs, not permission for patches.
-3. Run java25-test A, X and Y in fresh application processes, then the combined
-   provider Hello probe. Report actual runtime failures on existing/new issues
-   in java-switch with complete logs and immutable revisions. The independent
-   Java task owns OpenJDK/Zero OS and class-library fixes.
-4. Integrate static LWJGL core/native-library lookup and SDL3/Vulkan/VMA/shaderc/
-   SPIR-V Cross/FreeType/OpenAL modules. Existing native SDL/VI success alone does
-   not supply the Java bindings. Preserve logs/stages across every increment.
-5. Integrate the independent runtime's instrumentation/Class-File support with
-   the exact Vulkan-only bridge, then execute the pinned Demo title on Horizon. No
-   authentication bypass or Linux execution substitute. Keep user instance data
-   separate and measure native/GPU/Java memory before tuning.
-6. Only after the real title/world baseline works, test a real Fabric/Mixin Mod,
-   input mappings, audio/network and performance. Do not imply arbitrary Mod
-   support from a host reflection or class-loading test.
+1. **Physical Switch Smoke Validation (in sequence with fresh processes)**:
+   - Run `java25-test.nro` (`A` Hello, `X` JNI/FFM, `Y` startup agent).
+   - After standalone checks pass, run `switchcraft-java25.nro` (`A`, `X`, `Y`, `B`, `R`, `L`).
+   - Optionally exercise `minecraft-launcher.nro` version refresh / asset verification against `sdmc:/` and collect logs via `tools/collect-feedback.py`.
+2. **Capture and triage device logs**:
+   - Export `switch/mc-runtime/logs/` (`java25-test.log`, unique tick-named VM stdout/stderr captures, `hs_err_pid*.log` if any) together with Atmosphere crash reports if any occur.
+3. **Iterate after physical device results**:
+   - Address any hardware/NVK/Horizon issues surfaced by device testing before attempting full Minecraft `26.4-snapshot-6` client launch on Switch.

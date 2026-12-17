@@ -47,10 +47,20 @@ std::string fetch_text(const std::string &url, uint64_t max_bytes, const Downloa
 // repair_corrupt is explicitly true. A stale/unowned .part is never overwritten.
 DownloadStats download_verified(const DownloadRequest &request, const DownloadCallbacks &callbacks = {});
 
+// Compute parent directory preserving Horizon <dev>:/ roots and leading '/'.
+std::string download_parent_directory(const std::string &target);
+
 // Read-only local integrity check. Returns false for missing/non-regular files
 // and for digest or declared-size mismatches; malformed hash parameters throw.
 bool verify_file(const std::string &path, const std::string &algorithm, const std::string &expected_hash,
                  uint64_t expected_size = 0);
+
+// Same as verify_file, while computing SHA-256 in the same streaming pass.
+bool verify_file_with_sha256(const std::string &path, const std::string &algorithm, const std::string &expected_hash,
+                             uint64_t expected_size, std::string &out_sha256);
+
+// Release the calling worker thread's libcurl handle before thread exit.
+void cleanup_thread_download_transport();
 
 // Call after all worker threads that used this module have joined and before
 // unloading the NRO. Closes easy handles and libcurl's process-global state.

@@ -48,6 +48,11 @@ class FontAudioHostTest(unittest.TestCase):
                      for i in range(provider.sc_font_audio_export_count(module))]
             self.assertIn(required, names)
             self.assertIsNone(provider.sc_font_audio_export_name(module, len(names)))
+            self.assertNotEqual(provider.sc_font_audio_lookup(module, names[0]), 0)
+            self.assertNotEqual(provider.sc_font_audio_lookup(module, names[len(names) // 2]), 0)
+            self.assertNotEqual(provider.sc_font_audio_lookup(module, names[-1]), 0)
+            self.assertEqual(provider.sc_font_audio_lookup(module, b"A"), 0)
+            self.assertEqual(provider.sc_font_audio_lookup(module, b"zzzz_missing"), 0)
         self.assertEqual(provider.sc_font_audio_lookup(None, b"alGetError"), 0)
 
     def test_real_freetype_renders_a_glyph(self):

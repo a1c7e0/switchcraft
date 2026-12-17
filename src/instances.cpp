@@ -1,4 +1,5 @@
 #include "instances.hpp"
+#include "metadata.hpp"
 #include "prism_metadata.hpp"
 #include <algorithm>
 #include <cctype>
@@ -168,7 +169,10 @@ void write_atomic(const std::string &path,const std::string &data,bool exclusive
     int sync_result=failed?-1:fsync(fd);
     int close_result=close(fd);
     if(failed||sync_result!=0||close_result!=0){unlink(target.c_str());throw std::runtime_error("Cannot flush instance metadata");}
-    if(!exclusive&&rename(target.c_str(),path.c_str())!=0){unlink(target.c_str());throw std::runtime_error("Cannot commit instance metadata");}
+    if(!exclusive){
+        try{replace_regular_file(target,path);}
+        catch(...){unlink(target.c_str());throw std::runtime_error("Cannot commit instance metadata");}
+    }
 }
 std::string stage_atomic(const std::string &path,const std::string &data) {
     std::string temp=path+".tmp";
@@ -181,7 +185,8 @@ std::string stage_atomic(const std::string &path,const std::string &data) {
     return temp;
 }
 void commit_staged(const std::string &temp,const std::string &path) {
-    if(rename(temp.c_str(),path.c_str())!=0){unlink(temp.c_str());throw std::runtime_error("Cannot commit instance metadata");}
+    try{replace_regular_file(temp,path);}
+    catch(...){unlink(temp.c_str());throw std::runtime_error("Cannot commit instance metadata");}
 }
 Json pack(const std::string &shared_root,const std::string &version) {
     if(!safe_id(version)) throw std::runtime_error("Invalid installed version ID");

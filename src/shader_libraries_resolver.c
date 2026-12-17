@@ -13,9 +13,10 @@ int sc_shader_libraries_available(const char *module) {
 }
 
 uintptr_t sc_shader_libraries_lookup(const char *module, const char *name) {
-    size_t i;
     const struct sc_shader_library_export *exports;
     size_t count;
+    size_t lo = 0;
+    size_t hi;
     if (module == NULL || name == NULL) return 0;
     if (strcmp(module, "shaderc") == 0) {
         exports = sc_shaderc_exports;
@@ -26,9 +27,16 @@ uintptr_t sc_shader_libraries_lookup(const char *module, const char *name) {
     } else {
         return 0;
     }
-    for (i = 0; i < count; ++i) {
-        if (strcmp(name, exports[i].name) == 0)
-            return (uintptr_t)exports[i].address;
+    hi = count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(name, exports[mid].name);
+        if (cmp == 0)
+            return (uintptr_t)exports[mid].address;
+        if (cmp < 0)
+            hi = mid;
+        else
+            lo = mid + 1;
     }
     return 0;
 }

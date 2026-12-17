@@ -154,9 +154,16 @@ void sc_console(bool enabled) {
 }
 void sc_mkdirs(const char *path) {
     char tmp[768];
-    if (strlen(path) >= sizeof(tmp)) return;
+    if (!path || !*path || strlen(path) >= sizeof(tmp)) return;
     strcpy(tmp, path);
-    for (char *p=tmp+1; *p; ++p) if (*p=='/') {
+    char *start = tmp;
+    const char *colon = strstr(tmp, ":/");
+    const char *first_slash = strchr(tmp, '/');
+    if (colon && first_slash == colon + 1 && colon > tmp && (size_t)(colon - tmp) <= 31)
+        start = tmp + (colon - tmp) + 2;
+    else if (tmp[0] == '/')
+        start = tmp + 1;
+    for (char *p=start; *p; ++p) if (*p=='/') {
         *p=0; mkdir(tmp,0777); *p='/';
     }
     mkdir(tmp,0777);

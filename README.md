@@ -1,151 +1,44 @@
-# Switchcraft — 26.4-snapshot-6 / Vulkan
+# Switchcraft
 
-`main` targets **Minecraft 26.4-snapshot-6, Java 25 and Vulkan**. The previous
-OpenGL/Java-8 research baseline is preserved on branch
-[`legacy/1.12.2`](https://github.com/a1c7e0/switchcraft/tree/legacy/1.12.2).
-Java runtime work now lives in
-[`java-switch`](https://github.com/a1c7e0/java-switch), consumed at an immutable
-commit from `dependencies.lock.json`.
+Minecraft `26.4-snapshot-6` Java 25 and Vulkan bring-up, native static library providers, Prism launcher UI, and Nintendo Switch (Horizon OS / `libnx`) diagnostic packaging.
 
-GitHub's default branch is `main`. Use `legacy/1.12.2` for the preserved older
-implementation.
+> [!NOTE]
+> Hardware status: **NOT TESTED** for the current Java 25 + native provider integration and launcher builds. Do not represent cross-compilation or Linux host tests as physical Switch execution.
 
-**The snapshot reaches its title screen in the Linux Java-25/Vulkan reference.
-R2 physical logs confirm the Java 8 diagnostic, private memory probe and
-300-frame Vulkan presentation pass. Java 25 fails during heap initialization;
-R3 fixes the rejected guard-page operation and protects early crash reporting.
-The R3 changes still require physical testing. Java 25 execution and the
-Minecraft title on Switch are not established.**
+## Repository Layout
 
-The reference uses the official Demo mode, no account credentials, and Mesa
-llvmpipe Vulkan. The image below is **HOST ONLY**, not a Switch screenshot:
+- `src/`: Horizon/host C and C++ runtime integration, Prism launcher UI (`launcher.cpp`, `launcher_ui.cpp`, `launcher_session.cpp`, `launcher_jobs.cpp`), atomic config/instance metadata (`metadata.cpp`, `instances.cpp`), verified downloader and installer (`download.cpp`, `install.cpp`), launch request planner (`minecraft_launch_request.cpp`), and static symbol resolvers (`native_symbols_horizon.c`, `lwjgl_core_resolver.c`, `lwjgl_utilities_resolver.c`, `font_audio_resolver.c`, `shader_libraries_resolver.c`, `composite_resolver.c`).
+- `java/org/switchcraft/`: Vulkan-only ASM bytecode agent (`VulkanOnlyAgent.java`, `VulkanOnlyTransform.java`) and Horizon native smoke classes.
+- `scripts/`: Dependency bootstrapping (`bootstrap-deps.py`), Java runtime preparation (`build-java-runtime.sh`, `prepare-java25-runtime.py`), static native builds (`build-sdl3.py`, `build-lwjgl-core.py`, `build-lwjgl-utilities.py`, `build-font-audio.py`, `build-shader-libraries.py`), verification (`verify-native-link.py`, `verify-artifacts.py`, `verify-artifacts.sh`), and packaging (`package.py`, `package-device-slim.py`).
+- `config/`: Release metadata (`release.json`) and example launcher configuration (`launcher.example.json`).
+- `dependencies.lock.json`: Exact source/artifact pins, including `java-switch` commit `33ccf335249a70348c70ee0d273464eaeadcf458` (`minecraft` profile, 10 Java modules).
+- `tests/`: Host C/C++/Java unittest suite covering metadata, atomic replacement, downloads, Prism install/verify, LVL/LWJGL/FreeType/OpenAL/shader bindings, launch planning, and packaging.
+- `docs/`: Architecture, status, known issues, next steps, and immutable historical evidence under `docs/evidence/`.
 
-![HOST ONLY: snapshot 6 strict Vulkan demo title, retested 2026-11-04](docs/evidence/26.4-snapshot-6-HOST-ONLY-title-2026-11-04.png)
+## Packaged Applications (9 NROs)
 
-## Implemented and built
+- From `a1c7e0/switchcraft`:
+  - `switch-diagnostics.nro`: Native memory, SD, input, threads, and next-load menu.
+  - `vulkan-test.nro`: NVK transfer/readback and offscreen triangle.
+  - `vulkan-present.nro`: Snapshot-6 base feature profile, SDL3 gamepad/window, and VI swapchain presentation.
+  - `minecraft-launcher.nro`: Instance management, Prism install/verify UI, strict Vulkan arguments, and explicit Java 25 runtime gate.
+  - `switchcraft-java25.nro`: Genuine Java 25 Hello and JNI/FFM SDL3/LWJGL/Vulkan/audio/shader diagnostics with the composed native resolver.
+- From pinned `a1c7e0/java-switch` (`33ccf335249a70348c70ee0d273464eaeadcf458`):
+  - `java-test.nro`, `ffi-test.nro`, `zero-services-test.nro`, `java25-test.nro`.
 
-The [launcher](docs/PRISM_PORT.md) provides a controller/touch UI and a portable
-Prism instance/component backend. It supports creation/editing, settings-only
-duplication, online version catalogs, verified installation/repair, integrity
-checks, folder import and archive/restore. It is included in the R3
-device test package; no separate overlay is needed. Follow
-[the launcher tests](docs/LAUNCHER_TESTS.md). Account flows, mod
-management and the full Qt framework are not ported. The UI is cross-built and
-host-tested; Horizon UI/network execution remains NOT TESTED.
+## Build and Verify
 
-| Artifact | Actual behavior |
-| --- | --- |
-| `switch-diagnostics.nro` | Input, SD roundtrip, process/malloc memory, native threads and next-load navigation |
-| `vulkan-test.nro` | NVK enumeration, transfer/readback, offscreen triangle |
-| `vulkan-present.nro` | Exact snapshot-6 base-feature capture; SDL3 window/gamepad, VI surface, swapchain and presentation loop |
-| `minecraft-launcher.nro` | Prism instances, controller/touch UI, verified online installation/repair, import/archive and honest Java-25 launch status |
-| `java-test.nro` | Independent java-switch Java-8 interpreter diagnostic; this is not a Java-25 VM |
-| `ffi-test.nro` | AAPCS64 downcalls, libnx RW/RX upcall closures and whole-region virtual-memory probe |
-| `zero-services-test.nro` | Independent native VM service probes; no VM |
-| `java25-test.nro` | Genuine Zero VM with Hello, JNI/FFM and startup-agent actions; hardware untested |
-| `switchcraft-java25.nro` | Genuine VM and composed JDK/SDL/Vulkan resolver; Hello and Java JNI/FFM SDL version attempts; hardware untested |
-| `switchcraft-lwjgl-horizon.jar` | Horizon platform identity and JNI load dispatch; native FFM SharedLibrary remains unavailable |
-| `switchcraft-launcher-bridge.jar` | Hash-pinned renderer-method transformation; one Vulkan backend, no OpenGL fallback; host tested |
+```bash
+python3 scripts/bootstrap-deps.py
+make -j"$(nproc)" all
+python3 scripts/verify-native-link.py
+make host-test
+```
 
-SDL3 is built without EGL, OpenGL or OpenGL ES. Its Switch port's unconditional
-EGL dependency was fixed in `patches/sdl3-vulkan-only.patch`. The original client
-still contains an OpenGL fallback; the bundled Java transformation restricts
-that single renderer-selection method without modifying authentication code.
-No Minecraft class bytes, assets, native desktop libraries or account data are
-redistributed. The bridge requires Java 25 and `java.instrument`, cross-built
-in the pinned runtime image; Horizon startup/instrumentation are NOT TESTED.
+To run the full clean-tree build and release packaging pipeline (`dist/device-test-slim/`, companion source tarball, debug symbols ZIP, native SDK tarball, and `SHA256SUMS`):
 
-## Build and install
-
-For physical testing, download the single
-[R3 SD test ZIP](https://github.com/a1c7e0/switchcraft/releases/download/test-suite-2026-11-09-r3/switchcraft-test-suite-2026-11-09-r3.zip).
-Extract it directly into the SD root. It contains only `switch/`, compact
-instructions and a manifest; matching source and debug symbols are separate
-optional release downloads. No part assembly or overlay is required. Follow
-[SD_TEST_PACKAGE.md](docs/SD_TEST_PACKAGE.md) and START_HERE.md; preserve personal
-configuration, saves and logs. See [the R2 physical feedback](docs/DEVICE_FEEDBACK_2026_11_09.md)
-for the failure reproduced by this update.
-
-```sh
+```bash
 bash scripts/build-all.sh
 ```
 
-Linux x86_64, Python 3.12+, GCC/G++, Make, patch, Git and HTTPS access are required.
-The toolchain image, NVK archive, SDL3 source, host CMake wheel and Java repository
-revision are pinned. Access to the pinned `java-switch` repository is required.
-The toolchain and hash-verified caches can be reused; no root installation is
-needed. See [BUILD.md](docs/BUILD.md).
-
-The pipeline builds nine real NROs, tests the native/Java boundaries on the host,
-verifies AArch64/NRO/ASET/NACP/build IDs and creates:
-
-* `dist/switch-minecraft-test-package.zip` and `dist/COPY_TO_SD/`
-* `dist/switchcraft-corresponding-source.tar.gz`
-* `dist/manifest.json`, `dist/SHA256SUMS` and `dist/DELIVERY_REPORT.md`
-* `dist/switchcraft-debug-symbols.zip` and `dist/switchcraft-native-sdk.tar.gz`
-
-`python3 scripts/package-device-slim.py` creates the smaller user-facing SD ZIP
-from the verified build. Source and debug archives remain separate release assets.
-
-Merge the package onto the SD root and preserve existing saves/configuration.
-Use **application-mode hbmenu** under Atmosphère on Switch 1. Start native
-memory/SD/thread tests, then `vulkan-present` A for feature capture and X for
-SDL3/VI presentation; then NVK offscreen and FFI tests. The detailed
-[TEST_PLAN.md](docs/TEST_PLAN.md) defines independent cases and recovery steps.
-For the first physical session, use the shorter
-[device checklist](docs/DEVICE_TEST_QUICKSTART.md) for controls, pass markers
-and per-attempt log collection.
-No kernel patches, overclocking, Linux/Android installation or remote game
-execution are required by the NROs.
-
-Use the launcher's Versions > Install / repair action, or copy a legitimately
-obtained installation's `versions/`, `libraries/` and `assets/` to
-`sdmc:/minecraft/.minecraft`. Settings selects the shared installation root.
-Runtime settings/logs remain under `sdmc:/switch/mc-runtime`. Integrity checks and
-plan generation are read-only; explicit install/repair manages downloaded cache
-resources. Existing configuration is preserved until Save preferences. The
-base-package console inspector uses its original controls documented in the
-device checklist.
-
-## Validation and remaining work
-
-The main host suite tests metadata, artifact rejection, strict renderer behavior
-and profile gates. The independent runtime suite tests Java 8 and actual host
-Java 25 JNI creation/native registration/FFM downcalls/upcalls/teardown.
-The baseline SDK and minecraft-launcher remain VM-free and report
-`runtime-not-linked`. Separate experimental NROs link the genuine VM; their
-availability query proves symbol presence, not startup. The game launch remains
-blocked on tested VM execution and LWJGL/FFM/native bindings. Earlier physical
-results came from the B7 package and are historical, not R2 verification. R2
-fixes the Java 8 file-path diagnostic, adds a real private-memory fallback and
-retained Java fatal diagnostics; these changes still need new device runs. See
-the [device evidence summary](docs/evidence/device-2026-11-08/summary.json) and
-[test plan](docs/TEST_PLAN.md). Horizon VM startup and Minecraft title remain
-unestablished.
-
-To reproduce the host reference, prepare a Linux X11/Vulkan environment and run:
-
-```sh
-python3 tools/snapshot6-reference.py --download-assets
-python3 tools/snapshot6-reference.py --run-demo
-```
-
-This downloads official game files into ignored `.cache/`, validates hashes,
-uses the built-in Demo mode and logs the actual renderer. It is a host reference,
-not a proposed way to execute the Switch game on another computer. See
-[HOST_REFERENCE.md](docs/HOST_REFERENCE.md) for exact evidence and limitations.
-
-* [Architecture and diagram](docs/ARCHITECTURE.md)
-* [Upstream research](docs/UPSTREAM_RESEARCH.md)
-* [Status and evidence](docs/IMPLEMENTATION_STATUS.md)
-* [Compatibility](docs/COMPATIBILITY.md)
-* [Known issues](docs/KNOWN_ISSUES.md)
-* [Decisions](docs/DECISIONS.md) and [next steps](docs/NEXT_STEPS.md)
-* [Java SDK handoff](docs/JAVA_INTEGRATION_HANDOFF.md) and [native bindings](docs/NATIVE_BINDINGS.md)
-
-Original source is MIT. The combined launcher now incorporates GPL-covered Prism
-code and is distributed under GPL-3.0-only with the applicable Apache-2.0 notices;
-see [the port/source notes](docs/PRISM_PORT.md#licensing-and-source). Third-party
-notices and the full miniJVM Java/C and
-libffi source accompany distributions. The Java class library retains GPL terms;
-binary-only redistribution does not remove source obligations.
+By default, release filenames and tags come from `config/release.json` and can be overridden via `SWITCHCRAFT_RELEASE_TAG`, `SWITCHCRAFT_ARCHIVE_NAME`, and `SWITCHCRAFT_SOURCE_ARCHIVE_NAME`.

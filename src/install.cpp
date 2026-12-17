@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
+#include <unordered_map>
 
 namespace sc {
 namespace {
@@ -161,8 +162,7 @@ void atomic_text(const std::string &path, const std::string &data) {
             throw std::runtime_error("Refusing non-regular managed metadata target: " + path);
         if (target_rc != 0 && errno != ENOENT)
             throw std::runtime_error("Cannot inspect managed metadata target: " + path);
-        if (::rename(owned_temp.c_str(), path.c_str()) != 0)
-            throw std::runtime_error("Cannot publish managed metadata");
+        replace_regular_file(owned_temp, path);
         published = true;
     } catch (...) {
         cleanup();
@@ -558,14 +558,30 @@ InstallReport prepare_install(const std::string &root, const std::string &versio
         Json asset_meta;
         auto queue = build_artifacts(root, version, asset_meta, o.asset_base_url);
         uint64_t total = 0, needed = 0, asset_bytes = 0;
+        std::unordered_map<std::string, DownloadStats> preverified;
+        preverified.reserve(queue.size());
         for (const auto &p : queue) {
             if (UINT64_MAX - total < p.second.size)
                 throw std::runtime_error("Install size overflow");
             total += p.second.size;
             if (p.second.kind == "asset")
                 asset_bytes += p.second.size;
-            if (!verify_file(root + "/" + p.second.path, p.second.algorithm, p.second.hash, p.second.size))
+            const std::string full = root + "/" + p.second.path;
+            struct stat pst{};
+            const bool clean_part_state =
+                ::lstat((full + ".part").c_str(), &pst) != 0 && errno == ENOENT &&
+                ::lstat((full + ".part.owner").c_str(), &pst) != 0 && errno == ENOENT;
+            if (p.second.kind != "asset_index" && clean_part_state) {
+                std::string sha256;
+                if (verify_file_with_sha256(full, p.second.algorithm, p.second.hash, p.second.size, sha256)) {
+                    preverified.emplace(p.second.path,
+                                        DownloadStats{p.second.size, std::move(sha256), 0, true});
+                } else {
+                    needed += p.second.size;
+                }
+            } else if (!verify_file(full, p.second.algorithm, p.second.hash, p.second.size)) {
                 needed += p.second.size;
+            }
         }
         if (total > o.max_install_bytes)
             throw std::runtime_error("Install exceeds configured download budget");
@@ -582,20 +598,26 @@ InstallReport prepare_install(const std::string &root, const std::string &versio
             check_cancel(cb);
             ++number;
             const Artifact &a = p.second;
-            mkdirs(parent(root + "/" + a.path));
-            DownloadRequest req =
-                request(o, a.url, root + "/" + a.path, a.algorithm, a.hash, a.size, a.max_bytes);
-            DownloadCallbacks wrapped = cb;
-            if (cb.progress)
-                wrapped.progress = [&, orig = cb.progress](const DownloadProgress &cur) {
-                    DownloadProgress all = cur;
-                    all.bytes = done + cur.bytes;
-                    all.total = total;
-                    all.message = std::to_string(number) + "/" + std::to_string(queue.size()) + " " + a.kind +
-                                  " " + a.path;
-                    return orig(all);
-                };
-            auto stats = (a.kind == "asset_index") ? ai_stats : download_verified(req, wrapped);
+            DownloadStats stats;
+            auto cached = preverified.find(a.path);
+            if (a.kind != "asset_index" && cached != preverified.end()) {
+                stats = cached->second;
+            } else {
+                mkdirs(parent(root + "/" + a.path));
+                DownloadRequest req =
+                    request(o, a.url, root + "/" + a.path, a.algorithm, a.hash, a.size, a.max_bytes);
+                DownloadCallbacks wrapped = cb;
+                if (cb.progress)
+                    wrapped.progress = [&, orig = cb.progress](const DownloadProgress &cur) {
+                        DownloadProgress all = cur;
+                        all.bytes = done + cur.bytes;
+                        all.total = total;
+                        all.message = std::to_string(number) + "/" + std::to_string(queue.size()) + " " + a.kind +
+                                      " " + a.path;
+                        return orig(all);
+                    };
+                stats = (a.kind == "asset_index") ? ai_stats : download_verified(req, wrapped);
+            }
             done += a.size;
             report.details["files"].push_back({{"path", a.path},
                                                {"kind", a.kind},

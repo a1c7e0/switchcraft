@@ -21,3 +21,6 @@ class ConfigTests(unittest.TestCase):
    self.assertNotEqual(subprocess.run([str(self.exe),str(p)],capture_output=True).returncode,0);self.assertEqual(p.read_text(),'{bad')
    p.unlink();other=root/'original';raw='{"heap_mib":256}';other.write_text(raw);p.symlink_to(other)
    self.assertNotEqual(subprocess.run([str(self.exe),str(p)],capture_output=True).returncode,0);self.assertEqual(other.read_text(),raw)
+ def test_replace_regular_file_handles_eexist_and_rollback(self):
+  with tempfile.TemporaryDirectory() as d:
+   subprocess.run([str(self.exe),'--test-replace-regular-file',d],check=True)

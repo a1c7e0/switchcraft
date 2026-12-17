@@ -1,6 +1,8 @@
 #include "download.hpp"
 #include <cstdlib>
 #include <iostream>
+#include <stdexcept>
+#include <thread>
 
 int main(int argc, char** argv) {
     try {
@@ -15,6 +17,34 @@ int main(int argc, char** argv) {
             }
             std::cout << body;
             sc::shutdown_download_transport();
+            return 0;
+        }
+        if (argc >= 4 && std::string(argv[1]) == "thread-cleanup") {
+            const uint64_t limit = std::strtoull(argv[3], nullptr, 10);
+            const bool http = argc > 4 && std::string(argv[4]) == "http-test";
+            const std::string ca = argc > 5 ? argv[5] : "";
+            std::string body;
+            std::exception_ptr worker_error;
+            std::thread worker([&] {
+                try {
+                    body = sc::fetch_text(argv[2], limit, {}, ca, http);
+                    sc::cleanup_thread_download_transport();
+                } catch (...) {
+                    worker_error = std::current_exception();
+                }
+            });
+            worker.join();
+            sc::shutdown_download_transport();
+            if (worker_error)
+                std::rethrow_exception(worker_error);
+            std::cout << body;
+            return 0;
+        }
+        if (argc == 2 && std::string(argv[1]) == "parents") {
+            std::cout << sc::download_parent_directory("sdmc:/file.jar") << '\n'
+                      << sc::download_parent_directory("romfs:/a/b") << '\n'
+                      << sc::download_parent_directory("/file") << '\n'
+                      << sc::download_parent_directory("bare") << '\n';
             return 0;
         }
         if (argc >= 9 && std::string(argv[1]) == "download") {
@@ -41,7 +71,14 @@ int main(int argc, char** argv) {
             std::cout << (ok ? "valid\n" : "invalid\n");
             return ok ? 0 : 3;
         }
-        std::cerr << "usage: download_host fetch URL MAX [http-test] | download URL TARGET ALG HASH SIZE MAX RETRIES [http-test] [repair] [CANCEL_AFTER] | verify PATH ALG HASH\n";
+        if (argc == 6 && std::string(argv[1]) == "verify-with-sha256") {
+            std::string sha256;
+            const uint64_t expected_size = std::strtoull(argv[5], nullptr, 10);
+            const bool ok = sc::verify_file_with_sha256(argv[2], argv[3], argv[4], expected_size, sha256);
+            std::cout << (ok ? ("valid sha256=" + sha256 + "\n") : "invalid\n");
+            return ok ? 0 : 3;
+        }
+        std::cerr << "usage: download_host fetch|fetch-restart|thread-cleanup|parents|download|verify|verify-with-sha256 ...\n";
         return 2;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

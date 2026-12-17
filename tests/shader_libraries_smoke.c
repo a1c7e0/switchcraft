@@ -30,6 +30,10 @@ int main(void) {
         sc_shader_libraries_available(NULL) ||
         sc_shader_libraries_lookup("other", "shaderc_compiler_initialize") != 0 ||
         sc_shader_libraries_lookup("shaderc", "not_a_shaderc_function") != 0 ||
+        sc_shader_libraries_lookup("shaderc", "A_before") != 0 ||
+        sc_shader_libraries_lookup("shaderc", "zzzz_after") != 0 ||
+        sc_shader_libraries_lookup("spirv-cross-c", "A_before") != 0 ||
+        sc_shader_libraries_lookup("spirv-cross-c", "zzzz_after") != 0 ||
         sc_shader_libraries_lookup("shaderc", "shaderc_compiler_initialize") !=
             (uintptr_t)shaderc_compiler_initialize ||
         sc_shader_libraries_lookup("spirv-cross-c", "spvc_context_create") !=

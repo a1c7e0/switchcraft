@@ -5,6 +5,9 @@ ROOT=pathlib.Path(__file__).resolve().parents[1];os.chdir(ROOT);DIST=ROOT/'dist'
 slim_output=DIST/'device-test-slim'
 if slim_output.exists():shutil.rmtree(slim_output)
 LOCK=json.loads((ROOT/'dependencies.lock.json').read_text())
+RELEASE=json.loads((ROOT/'config/release.json').read_text())
+RELEASE_TAG=os.environ.get('SWITCHCRAFT_RELEASE_TAG',RELEASE['release_tag'])
+SOURCE_ARCHIVE_NAME=os.environ.get('SWITCHCRAFT_SOURCE_ARCHIVE_NAME',RELEASE['source_archive_name'])
 JAVA=pathlib.Path(os.environ.get('JAVA_SWITCH_SOURCE',str(ROOT/'.deps/java-switch')))
 spec=importlib.util.spec_from_file_location('verify',ROOT/'scripts/verify-artifacts.py');verify=importlib.util.module_from_spec(spec);spec.loader.exec_module(verify)
 records=[verify.verify(DIST/(app+'.nro'),ROOT/'build'/(app+'.elf')) for app in verify.APPS]
@@ -25,7 +28,7 @@ limitations=['Horizon execution NOT TESTED','Java 25 Zero VM cross-linked in dia
 purposes={'switch-diagnostics.nro':'Native memory, SD, input, threads and next-load menu',
  'vulkan-test.nro':'NVK transfer/readback and offscreen triangle',
  'vulkan-present.nro':'Exact snapshot-6 base features, SDL3 gamepad/window and VI swapchain presentation',
- 'minecraft-launcher.nro':'Read-only instance planning, strict Vulkan arguments and explicit Java-25 runtime gate',
+ 'minecraft-launcher.nro':'Instance management, Prism install/verify UI, strict Vulkan arguments and explicit Java-25 runtime gate',
  'java-test.nro':'Independent java-switch Java-8 interpreter diagnostic; not a Java-25 VM',
  'ffi-test.nro':'AAPCS64 downcalls, libnx W^X upcalls and whole-region memory probe',
  'zero-services-test.nro':'Standalone OpenJDK native service diagnostic, without a VM',
@@ -108,7 +111,7 @@ for base,prefix in [(ROOT/'licenses','switchcraft'),(JAVA/'licenses','java-switc
 shutil.copyfile(ROOT/'LICENSE',runtime/'licenses/SWITCHCRAFT-MIT.txt')
 shutil.copyfile(ROOT/'vendor/JSON-LICENSE.MIT',runtime/'licenses/NLOHMANN-JSON-MIT.txt')
 shutil.copyfile(ROOT/'.deps/sdl3/share/licenses/SDL3/LICENSE.txt',runtime/'licenses/SDL3-ZLIB.txt')
-source=DIST/'switchcraft-source-2026-11-13-r5.tar.gz'
+source=DIST/SOURCE_ARCHIVE_NAME
 curl_spec=importlib.util.spec_from_file_location('curl_source',ROOT/'scripts/prepare-curl-source.py')
 curl_source=importlib.util.module_from_spec(curl_spec);curl_spec.loader.exec_module(curl_source)
 curl_archive=curl_source.prepare()
@@ -157,7 +160,7 @@ manifest={'project':'Switchcraft','target':'26.4-snapshot-6','source_revision':r
  'build_date':now,'toolchain':toolchain,'dependency_lock':LOCK,'hardware_verification':'NOT TESTED','java25_horizon_runtime':'CROSS-LINKED; STARTUP NOT TESTED',
  'minecraft_title_on_horizon':'NOT ACHIEVED','host_reference':host_result,'host_reference_note':'Historical host capture; its VM status describes the capture date, not the later cross-linked runtime', 'artifacts':records,'sd_resources':[],
  'known_limitations':limitations,'not_produced':{'opengl-test.nro':'Legacy branch legacy/1.12.2 only','minecraft-aot-test.nro':'No viable self-contained AOT runtime'},
- 'release_tag':os.environ.get('SWITCHCRAFT_RELEASE_TAG','test-suite-2026-11-13-r5'),
+ 'release_tag':RELEASE_TAG,
  'runtime_image_modules':profile_modules,'runtime_minecraft_profile':True,
  'source_companions':source_components,
  'source_licenses':source_license_files,

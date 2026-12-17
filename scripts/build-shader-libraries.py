@@ -192,8 +192,9 @@ def configure_build(mode: str, shaderc_src: pathlib.Path, spvc_src: pathlib.Path
             f"-DCMAKE_CXX_FLAGS={' '.join(defines)}"]
     if cross:
         base += ["-DCMAKE_SYSTEM_NAME=Generic", "-DCMAKE_SYSTEM_PROCESSOR=aarch64", "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"]
+    jobs = str(os.cpu_count() or 2)
     subprocess.run(base, check=True)
-    subprocess.run([cmake, "--build", str(build / "shaderc"), "--target", "shaderc_combined", "-j2"], check=True)
+    subprocess.run([cmake, "--build", str(build / "shaderc"), "--target", "shaderc_combined", f"-j{jobs}"], check=True)
     cross_args = [cmake, "-S", str(spvc_src), "-B", str(build / "spirv-cross"),
                   "-DCMAKE_BUILD_TYPE=MinSizeRel", f"-DCMAKE_C_COMPILER={cc}", f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_AR={ar}",
                   "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
@@ -204,7 +205,7 @@ def configure_build(mode: str, shaderc_src: pathlib.Path, spvc_src: pathlib.Path
     if cross:
         cross_args += ["-DCMAKE_SYSTEM_NAME=Generic", "-DCMAKE_SYSTEM_PROCESSOR=aarch64", "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"]
     subprocess.run(cross_args, check=True)
-    subprocess.run([cmake, "--build", str(build / "spirv-cross"), "--target", "spirv-cross-c", "-j2"], check=True)
+    subprocess.run([cmake, "--build", str(build / "spirv-cross"), "--target", "spirv-cross-c", f"-j{jobs}"], check=True)
     return build, pathlib.Path(nm)
 
 

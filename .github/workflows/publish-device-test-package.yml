@@ -52,8 +52,6 @@ jobs:
           record = json.loads(record_bytes)
           if record.get('release_tag') != requested_tag:
               raise SystemExit('requested release tag does not match pinned RELEASE_INPUTS.json')
-          if requested_tag != 'test-suite-2026-11-13-r5':
-              raise SystemExit('this publisher is pinned to the R5 device test package')
           dependency_lock = json.loads(fetch(base + '/dependencies.lock.json'))
           curl_source_pin = json.loads(fetch(base + '/vendor/curl/UPSTREAM.json'))
           filename = record['filename']
@@ -71,6 +69,19 @@ jobs:
           if len(assembled) != record['bytes'] or digest(assembled) != record['sha256']:
               raise SystemExit('assembled package size or SHA-256 mismatch')
           package = bytes(assembled)
+          manifest = fetch(base + '/' + record['manifest']['name'])
+          sums = fetch(base + '/' + record['sha256sums']['name'])
+          if digest(manifest) != record['manifest']['sha256']:
+              raise SystemExit('manifest SHA-256 mismatch')
+          if digest(sums) != record['sha256sums']['sha256']:
+              raise SystemExit('SHA256SUMS SHA-256 mismatch')
+          manifest_obj = json.loads(manifest)
+          if any(manifest_obj.get(key) not in (None, requested_tag) for key in ('release_tag','package_id')):
+              raise SystemExit('package manifest identifies a different release')
+          if not str(manifest_obj.get('zero_services_launch_observation', '')).startswith('R4 zero-services-test opened'):
+              raise SystemExit('package must retain the verified R4 zero-services launch and L observations')
+          if manifest_obj.get('hardware_verification') != 'NOT TESTED':
+              raise SystemExit('hardware verification must remain NOT TESTED before hardware feedback')
           optional_assets = record.get('optional_assets', [])
           optional_data = []
           optional_names = {filename, record['manifest']['name'], record['sha256sums']['name']}
@@ -91,15 +102,20 @@ jobs:
                   raise SystemExit(f"optional asset size or SHA-256 mismatch: {asset_name}")
               optional_names.add(asset_name)
               optional_data.append((asset_name, bytes(body)))
-          source_name = 'switchcraft-source-2026-11-13-r5.tar.gz'
+          source_record = manifest_obj.get('source_archive', {})
+          source_name = source_record.get('name', '')
+          if (pathlib.PurePosixPath(source_name).name != source_name
+                  or not source_name.startswith('switchcraft-source-')
+                  or not source_name.endswith('.tar.gz')):
+              raise SystemExit('invalid source archive name in verified package manifest')
           expected_lwjgl_source = dependency_lock['lwjgl_core']['source_archive_sha256']
           matching_sources = [(name, data) for name, data in optional_data if name == source_name]
           if len(matching_sources) != 1:
-              raise SystemExit('the matching R5 source archive is a required separate release asset')
+              raise SystemExit('the matching source archive is a required separate release asset')
           with tarfile.open(fileobj=io.BytesIO(matching_sources[0][1]), mode='r:gz') as source:
               upstream = source.extractfile('third-party/upstream/lwjgl3-upstream.tar.gz')
               if upstream is None or hashlib.file_digest(upstream, 'sha256').hexdigest() != expected_lwjgl_source:
-                  raise SystemExit('R5 source archive lacks the full pinned LWJGL upstream source')
+                  raise SystemExit('source archive lacks the full pinned LWJGL upstream source')
           with zipfile.ZipFile(__import__('io').BytesIO(package)) as z:
               names = set(z.namelist())
               if any(not (n.startswith('switch/') or n in {'README.md', 'START_HERE.md', 'manifest.json'})
@@ -137,22 +153,7 @@ jobs:
               missing = sorted(required - names)
               if missing:
                   raise SystemExit('package missing required members: ' + ', '.join(missing))
-          manifest = fetch(base + '/' + record['manifest']['name'])
-          sums = fetch(base + '/' + record['sha256sums']['name'])
-          if digest(manifest) != record['manifest']['sha256']:
-              raise SystemExit('manifest SHA-256 mismatch')
-          if digest(sums) != record['sha256sums']['sha256']:
-              raise SystemExit('SHA256SUMS SHA-256 mismatch')
-          manifest_obj = json.loads(manifest)
-          if any(manifest_obj.get(key) not in (None, requested_tag) for key in ('release_tag','package_id')):
-              raise SystemExit('package manifest identifies a different release')
-          if not str(manifest_obj.get('zero_services_launch_observation', '')).startswith('R4 zero-services-test opened'):
-              raise SystemExit('R5 package must retain the verified R4 zero-services launch and L observations')
-          if manifest_obj.get('hardware_verification') != 'NOT TESTED':
-              raise SystemExit('R5 hardware verification must remain NOT TESTED pending R5 feedback')
-          source_record = manifest_obj.get('source_archive', {})
-          if (source_record.get('name') != source_name or
-                  source_record.get('sha256') != digest(matching_sources[0][1]) or
+          if (source_record.get('sha256') != digest(matching_sources[0][1]) or
                   source_record.get('bytes') != len(matching_sources[0][1]) or
                   source_record.get('lwjgl_upstream_sha256') != expected_lwjgl_source):
               raise SystemExit('separate source release asset does not match the package manifest')

@@ -50,7 +50,13 @@ def main():
         subprocess.run(['git','checkout','--detach',entry['revision']],cwd=target,check=True)
     if subprocess.check_output(['git','status','--porcelain'],cwd=target,text=True).strip():raise RuntimeError('Java dependency has uncommitted changes')
     # Share hash-verified downloads/toolchain on constrained build machines.
-    if not (target/'.deps').exists():(target/'.deps').symlink_to(DEPS,target_is_directory=True)
+    if not (target/'.deps').exists():
+        (target/'.deps').symlink_to(DEPS,target_is_directory=True)
+    elif (target/'.deps').resolve()!=DEPS.resolve():
+        for shared in ('host-jdk25','libffi.archive'):
+            src=target/'.deps'/shared;dst=DEPS/shared
+            if src.exists() and not dst.exists():
+                dst.symlink_to(src,target_is_directory=src.is_dir())
     if not (target/'.toolchain').exists():(target/'.toolchain').symlink_to(ROOT/'.toolchain',target_is_directory=True)
     assert hashlib.sha256((ROOT/"vendor/json.hpp").read_bytes()).hexdigest()==LOCK["nlohmann_json"]["sha256"]
     print("Dependencies verified")

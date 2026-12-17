@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import stat
 import subprocess
@@ -16,9 +17,10 @@ APPS = (
     "vulkan-test", "vulkan-present", "java25-test", "switchcraft-java25",
     "minecraft-launcher",
 )
-TAG = "test-suite-2026-11-13-r5"
-ARCHIVE_NAME = "switchcraft-test-suite-2026-11-13-r5.zip"
-SOURCE_NAME = "switchcraft-source-2026-11-13-r5.tar.gz"
+RELEASE = json.loads((ROOT / "config/release.json").read_text())
+TAG = os.environ.get("SWITCHCRAFT_RELEASE_TAG", RELEASE["release_tag"])
+ARCHIVE_NAME = os.environ.get("SWITCHCRAFT_ARCHIVE_NAME", RELEASE["archive_name"])
+SOURCE_NAME = os.environ.get("SWITCHCRAFT_SOURCE_ARCHIVE_NAME", RELEASE["source_archive_name"])
 
 
 def digest(data):
@@ -47,7 +49,7 @@ def main():
 
     manifest = json.loads(args.manifest.read_text())
     if manifest.get("release_tag") != TAG:
-        raise RuntimeError("Fresh SD manifest does not identify the R5 release tag")
+        raise RuntimeError(f"Fresh SD manifest release_tag does not match expected {TAG}")
     if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT).strip():
         raise RuntimeError("Commit the package recipe and source before producing a release ZIP")
     source_revision = subprocess.check_output(

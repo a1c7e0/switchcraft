@@ -31,7 +31,11 @@ JNIEXPORT jint JNICALL Java_LwjglCoreReference_checkProvider(JNIEnv *env, jclass
     if (!named || named != global || !unload) return 2;
     if (sc_lwjgl_core_lookup("not-lwjgl", "JNI_OnLoad_lwjgl") ||
         sc_lwjgl_core_lookup("lwjgl", "JNI_OnLoad_missing") ||
-        sc_lwjgl_core_lookup(NULL, "JNI_OnLoad_missing")) return 3;
+        sc_lwjgl_core_lookup(NULL, "JNI_OnLoad_missing") ||
+        sc_lwjgl_core_lookup("lwjgl", "A_before") ||
+        sc_lwjgl_core_lookup("lwjgl", "zzzz_after") ||
+        !sc_lwjgl_core_lookup("lwjgl", "Java_org_lwjgl_system_MemoryUtil_ngetPageSize") ||
+        !sc_lwjgl_core_lookup("lwjgl", "Java_org_lwjgl_system_libffi_LibFFI_nffi_1type_1void")) return 3;
     JavaVM *vm = NULL;
     if ((*env)->GetJavaVM(env, &vm) != JNI_OK || vm == NULL) return 4;
     if (((lwjgl_onload_fn)named)(vm, NULL) != JNI_VERSION_1_8) return 5;
