@@ -4,6 +4,7 @@
 #include <vector>
 
 namespace sc::ui {
+
 enum class Input {
     Up,
     Down,
@@ -24,8 +25,21 @@ enum class Input {
     FocusRow,
     TaskStarted,
     TaskFinished,
-    Close
+    Close,
+    // New unified GUI inputs:
+    PlayDemo,
+    RunAllTests,
+    RunSingleTest,
+    ResumeTests,
+    ResetTests,
+    ToggleLanServer,
+    SelectLogSource,
+    SetVersionFilter,
+    InspectorAction,
+    LogScrollDelta,
+    OpenTransfers
 };
+
 enum class EffectKind {
     OpenNameKeyboard,
     OpenRootKeyboard,
@@ -48,10 +62,18 @@ enum class EffectKind {
     ArchiveInstance,
     RestoreInstance,
     DuplicateInstance,
-    CancelTask
+    CancelTask,
+    // New unified effects:
+    RunAllAutoTests,
+    RunSingleAutoTest,
+    ResumeAutoTests,
+    ResetAutoTests,
+    ToggleLanServer
 };
+
 enum class Modal { None, ArchiveConfirm };
 enum class TaskStatus { Idle, Running, CancellationRequested };
+
 struct Effect {
     EffectKind kind;
     std::string instance_id;
@@ -60,12 +82,15 @@ struct Effect {
     std::string version;
     unsigned row = 0;
 };
+
 struct ControllerState {
     Modal modal = Modal::None;
     TaskStatus task_status = TaskStatus::Idle;
     Page return_page = Page::Instances;
 };
-// Applies an input to navigation state and returns platform work to perform.
+
+// Applies an input to 2D navigation/focus state and returns platform work to perform.
 // No filesystem, network, keyboard, or console calls occur here.
 std::vector<Effect> transition(LauncherView &view, ControllerState &state, Input input, int row = -1);
+
 } // namespace sc::ui

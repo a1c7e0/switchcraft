@@ -6,24 +6,22 @@ import hashlib
 import tempfile
 import unittest
 
+from tests.host_compile_cache import compile_cached
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class InstanceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.build = tempfile.TemporaryDirectory()
-        cls.binary = pathlib.Path(cls.build.name) / 'instances-host'
-        result = subprocess.run([
-            'c++', '-std=c++17', '-Wall', '-Wextra', '-Isrc', '-Ivendor',
-            'tests/instances_host.cpp', 'src/instances.cpp', 'src/metadata.cpp', 'src/prism_metadata.cpp',
-            '-o', str(cls.binary)
-        ], cwd=ROOT, capture_output=True, text=True)
-        if result.returncode:
-            raise RuntimeError(result.stderr)
+        cls.binary = compile_cached(
+            ['c++', '-std=c++17', '-O1', '-Wall', '-Wextra', '-Isrc', '-Ivendor'],
+            ['tests/instances_host.cpp', 'src/instances.cpp', 'src/metadata.cpp', 'src/prism_metadata.cpp'],
+            stem='instances-host',
+        )
 
     @classmethod
     def tearDownClass(cls):
-        cls.build.cleanup()
+        pass
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

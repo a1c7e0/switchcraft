@@ -1,6 +1,7 @@
 /* Uses the existing nxvk VI WSI design (MIT, PalindromicBreadLoaf, 2026).
  * SDL3 owns input/window state; Mesa NVK owns the native swapchain. */
 #define SDL_MAIN_HANDLED
+#include "diagnostics_internal.h"
 #include "platform.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -83,9 +84,9 @@ static bool profile(Dispatch *d,VkPhysicalDevice physical) {
     free(extensions);sc_log("Required base profile: %s (rendering/title still separate)\n",ok?"PASS":"INCOMPATIBLE");return ok;
 }
 
-static bool gpu_process_exit_required;
-
-static bool run(bool present) {
+bool sc_vulkan_present_run(bool present, unsigned target_frames, bool *gpu_exit_required) {
+    if (gpu_exit_required) *gpu_exit_required = false;
+    if (target_frames == 0) target_frames = 300;
     Dispatch d={0};SDL_Window *window=NULL;SDL_Gamepad *gamepad=NULL;
     bool sdl=false,screen=false,failed=false,submitted=false;unsigned frames=0;bool complete=false;
     const char *failure_reason="initialization_error",*exit_reason="frame_limit";
@@ -181,7 +182,7 @@ static bool run(bool present) {
     VkFenceCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};TRY(d.CreateFence(device,&fi,NULL,&fence));
     sc_log("STAGE present: family=%u extent=%ux%u images=%u format=%u colorspace=%u FIFO alpha=0x%x; SDL Start/East exits\n",family,extent.width,extent.height,count,format.format,format.colorSpace,alpha);
     bool quit=false;
-    while(appletMainLoop()&&!quit&&frames<300){
+    while(appletMainLoop()&&!quit&&frames<target_frames){
         SDL_Event event;while(SDL_PollEvent(&event)){
             if(event.type==SDL_EVENT_QUIT){quit=true;exit_reason="window_close";}
             if(event.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN){const char *button=SDL_GetGamepadStringForButton((SDL_GamepadButton)event.gbutton.button);sc_log("SDL gamepad instance=%u button=%u name=%s\n",event.gbutton.which,event.gbutton.button,button?button:"unknown");if(event.gbutton.button==SDL_GAMEPAD_BUTTON_START||event.gbutton.button==SDL_GAMEPAD_BUTTON_EAST){quit=true;exit_reason="user_exit";}}
@@ -222,15 +223,16 @@ static bool run(bool present) {
         frames++;
     }
     if(!appletMainLoop()&&!quit)exit_reason="applet_exit";
-    complete=frames==300&&!failed;
+    complete=frames==target_frames&&!failed;
     if(!complete&&!failed)failure_reason=exit_reason;
 cleanup:
     if(submitted) {
         write_attempt_result(present,"FAIL",failure_reason,frames,attempt_start,armTicksToNs(armGetSystemTick()-attempt_start),frame_total_ns,frame_min_ns,frame_max_ns,last_vk_result);
         sc_log("Unretired GPU submission: retaining resources for application-process termination.\n");
-        gpu_process_exit_required=true;return false;
+        if (gpu_exit_required) *gpu_exit_required = true;
+        return false;
     }
-    if(device&&d.DeviceWaitIdle){sc_log("STAGE cleanup: vkDeviceWaitIdle (once at teardown)\n");VkResult idle=d.DeviceWaitIdle(device);if(idle!=VK_SUCCESS){sc_log("vkDeviceWaitIdle -> %d; retaining GPU resources for process termination\n",idle);write_attempt_result(present,"FAIL","device_idle_failed",frames,attempt_start,armTicksToNs(armGetSystemTick()-attempt_start),frame_total_ns,frame_min_ns,frame_max_ns,idle);gpu_process_exit_required=true;return false;if(last_vk_result==VK_SUCCESS)last_vk_result=idle;failed=true;complete=false;if(!strcmp(failure_reason,"initialization_error"))failure_reason="device_idle_failed";}}
+    if(device&&d.DeviceWaitIdle){sc_log("STAGE cleanup: vkDeviceWaitIdle (once at teardown)\n");VkResult idle=d.DeviceWaitIdle(device);if(idle!=VK_SUCCESS){sc_log("vkDeviceWaitIdle -> %d; retaining GPU resources for process termination\n",idle);write_attempt_result(present,"FAIL","device_idle_failed",frames,attempt_start,armTicksToNs(armGetSystemTick()-attempt_start),frame_total_ns,frame_min_ns,frame_max_ns,idle);if (gpu_exit_required) *gpu_exit_required = true;return false;}}
     if(fence&&d.DestroyFence)d.DestroyFence(device,fence,NULL);
     if(rendered&&d.DestroySemaphore)for(uint32_t i=0;i<chain_image_count;i++)if(rendered[i])d.DestroySemaphore(device,rendered[i],NULL);
     if(acquired&&d.DestroySemaphore)d.DestroySemaphore(device,acquired,NULL);
@@ -262,14 +264,5 @@ cleanup:
         present?"SDL3 VI presentation":"Snapshot base profile",result,reason,frames,
         (double)elapsed_ns/1000000.0,frames?(double)frame_total_ns/frames/1000000.0:0.0,
         frames?(double)frame_min_ns/1000000.0:0.0,frames?(double)frame_max_ns/1000000.0:0.0,last_vk_result);
-    return true;
-}
-int main(void){
-    sc_init("vulkan-present");sc_log("26.4-snapshot-6 Vulkan-only bring-up\nA: exact base feature profile | X: SDL3 VI swapchain / gamepad\nB: diagnostics | +: exit\n");u64 keys;
-    while(sc_frame(&keys)){
-        if((keys&HidNpadButton_A)&&!run(false))break;
-        if((keys&HidNpadButton_X)&&!run(true))break;
-        if((keys&HidNpadButton_B)&&sc_chain("switch-diagnostics"))break;
-    }
-    sc_exit();if(gpu_process_exit_required)svcExitProcess();return 0;
+    return complete && !failed;
 }

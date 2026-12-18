@@ -13,7 +13,8 @@ LOG_NAMES = ('switch-diagnostics.log', 'vulkan-test.log', 'vulkan-present.log',
              'snapshot-vulkan.json', 'zero-services-test.log', 'java25-test.log',
              'java25-vm-stdout.log', 'java25-vm-stderr.log', 'switchcraft-java25.log',
              'switchcraft-java25-vm-stdout.log', 'switchcraft-java25-vm-stderr.log',
-             'launcher-task-report.json', 'vulkan-present-result.json')
+             'launcher-task-report.json', 'vulkan-present-result.json',
+             'autotest-state.json', 'launch-plan.json')
 ATTEMPT_LOG = re.compile(r'(?:java25-vm|switchcraft-java25-vm)-[0-9]+-(?:stdout|stderr)\.log\Z')
 ATTEMPT_PRESENT = re.compile(r'vulkan-present-result-[0-9]+\.json\Z')
 CRASH_REPORT = re.compile(r'hs_err_pid[0-9]+\.log\Z')

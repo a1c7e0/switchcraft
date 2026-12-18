@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a genuine, deliberately limited static LWJGL 3.4.3 core JNI provider."""
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -199,42 +200,78 @@ def supported_ffi_abis(cc: str, flags: list[str], include_dirs: list[pathlib.Pat
     return found
 
 
+def _file_hashes(paths: list[pathlib.Path]) -> dict[str, str]:
+    return {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in paths if p.is_file()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", action="store_true", help="also build host JNI reference library")
     parser.add_argument("--cross", action="store_true", help="build Horizon AArch64 archive (default)")
+    parser.add_argument("--force", action="store_true", help="rebuild host provider even if stamp matches")
     args = parser.parse_args()
-    archive = checked_archive()
-    source_root = ROOT / ".deps/lwjgl-core-source"
-    expected = source_root / f"lwjgl3-{REVISION}"
-    patch = ROOT / "patches/lwjgl-core-horizon.patch"
-    prepared_pin = {"source_archive_sha256": ARCHIVE_SHA256,
-                    "horizon_patch_sha256": hashlib.sha256(patch.read_bytes()).hexdigest()}
-    marker = source_root / ".prepared-pin.json"
-    cached_pin = json.loads(marker.read_text()) if marker.is_file() else None
-    if cached_pin != prepared_pin or not (expected / "modules/lwjgl/core/src/main/c/common_tools.c").is_file():
-        with tempfile.TemporaryDirectory(prefix="lwjgl-core-source-stage-", dir=ROOT / ".deps") as staging_name:
-            staging = pathlib.Path(staging_name)
-            with tarfile.open(archive, "r:gz") as tf:
-                tf.extractall(staging, filter="data")
-            staged_source = staging / f"lwjgl3-{REVISION}"
-            if not (staged_source / "modules/lwjgl/core/src/main/c/common_tools.c").is_file():
-                raise RuntimeError("unexpected contents in pinned LWJGL source archive")
-            subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(patch)], cwd=staged_source, check=True)
-            prepared = ROOT / ".deps/lwjgl-core-source-prepared"
-            shutil.rmtree(prepared, ignore_errors=True)
-            staged_metadata = staging / ".prepared-pin.json"
-            staged_metadata.write_text(json.dumps(prepared_pin, sort_keys=True) + "\n")
-            # Replace the prepared tree only after extraction and strict patch
-            # application have both succeeded.
-            shutil.move(str(staging), str(prepared))
-            shutil.rmtree(source_root, ignore_errors=True)
-            prepared.rename(source_root)
     build = ROOT / "build/lwjgl-core"
-    if args.host:
-        compile_mode("host", expected, build / "host")
-    if args.cross or not args.host:
-        compile_mode("cross", expected, build / "horizon")
+    build.mkdir(parents=True, exist_ok=True)
+    with open(ROOT / "build/.lock-lwjgl-core", "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        archive = checked_archive()
+        source_root = ROOT / ".deps/lwjgl-core-source"
+        expected = source_root / f"lwjgl3-{REVISION}"
+        patch = ROOT / "patches/lwjgl-core-horizon.patch"
+        prepared_pin = {"source_archive_sha256": ARCHIVE_SHA256,
+                        "horizon_patch_sha256": hashlib.sha256(patch.read_bytes()).hexdigest()}
+        marker = source_root / ".prepared-pin.json"
+        cached_pin = json.loads(marker.read_text()) if marker.is_file() else None
+        if cached_pin != prepared_pin or not (expected / "modules/lwjgl/core/src/main/c/common_tools.c").is_file():
+            with tempfile.TemporaryDirectory(prefix="lwjgl-core-source-stage-", dir=ROOT / ".deps") as staging_name:
+                staging = pathlib.Path(staging_name)
+                with tarfile.open(archive, "r:gz") as tf:
+                    tf.extractall(staging, filter="data")
+                staged_source = staging / f"lwjgl3-{REVISION}"
+                if not (staged_source / "modules/lwjgl/core/src/main/c/common_tools.c").is_file():
+                    raise RuntimeError("unexpected contents in pinned LWJGL source archive")
+                subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(patch)], cwd=staged_source, check=True)
+                prepared = ROOT / ".deps/lwjgl-core-source-prepared"
+                shutil.rmtree(prepared, ignore_errors=True)
+                staged_metadata = staging / ".prepared-pin.json"
+                staged_metadata.write_text(json.dumps(prepared_pin, sort_keys=True) + "\n")
+                # Replace the prepared tree only after extraction and strict patch
+                # application have both succeeded.
+                shutil.move(str(staging), str(prepared))
+                shutil.rmtree(source_root, ignore_errors=True)
+                prepared.rename(source_root)
+        if args.host:
+            host_out = build / "host"
+            stamp_file = host_out / ".host-stamp.json"
+            watched = [
+                ROOT / "dependencies.lock.json",
+                ROOT / "scripts/build-lwjgl-core.py",
+                ROOT / "src/lwjgl_core_resolver.c",
+                ROOT / "include/switchcraft/lwjgl_core.h",
+                patch,
+                marker,
+            ]
+            stamp = _file_hashes(watched)
+            outputs_ok = (
+                (host_out / "liblwjgl.so").is_file()
+                and (host_out / "liblwjgl-core.a").is_file()
+                and (host_out / "lwjgl_core_resolver.o").is_file()
+                and any((host_out / p).is_file() for p in ("libffi-private/.libs/libffi.a", "libffi-private/src/.libs/libffi.a"))
+            )
+            cached = None
+            if not args.force and outputs_ok and stamp_file.is_file():
+                try:
+                    cached = json.loads(stamp_file.read_text())
+                except (OSError, json.JSONDecodeError):
+                    cached = None
+            if cached == stamp:
+                print(f"host: up to date ({host_out / 'liblwjgl-core.a'})")
+            else:
+                compile_mode("host", expected, host_out)
+                stamp_file.write_text(json.dumps(stamp, sort_keys=True) + "\n")
+        if args.cross or not args.host:
+            compile_mode("cross", expected, build / "horizon")
 
 
 if __name__ == "__main__":

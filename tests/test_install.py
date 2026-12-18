@@ -9,6 +9,8 @@ import threading
 import http.server
 import unittest
 
+from tests.host_compile_cache import compile_cached
+
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 VERSION='26.4-snapshot-6'
 REAL=ROOT/'tests/fixtures/prism/real'
@@ -20,13 +22,17 @@ def jbytes(value): return json.dumps(value,separators=(',',':')).encode()
 class InstallTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.build=tempfile.TemporaryDirectory();cls.bin=pathlib.Path(cls.build.name)/'install-host'
         curl=shlex.split(subprocess.check_output(['pkg-config','--cflags','--libs','libcurl'],text=True))
-        cmd=['g++','-std=c++17','-O1','-I'+str(ROOT/'vendor'),'-I'+str(ROOT/'src'),
-             str(ROOT/'src/metadata.cpp'),str(ROOT/'src/prism_metadata.cpp'),str(ROOT/'src/download.cpp'),str(ROOT/'src/install.cpp'),str(ROOT/'tests/install_host.cpp'),'-lcrypto',*curl,'-o',str(cls.bin)]
-        subprocess.run(cmd,check=True)
+        cflags=[f for f in curl if not f.startswith('-l') and not f.startswith('-L')]
+        libs=[f for f in curl if f.startswith('-l') or f.startswith('-L')]
+        cls.bin=compile_cached(
+            ['g++','-std=c++17','-O1','-I'+str(ROOT/'vendor'),'-I'+str(ROOT/'src'),*cflags],
+            ['src/metadata.cpp','src/prism_metadata.cpp','src/download.cpp','src/install.cpp','tests/install_host.cpp'],
+            link_args=['-lcrypto',*libs],
+            stem='install-host',
+        )
     @classmethod
-    def tearDownClass(cls):cls.build.cleanup()
+    def tearDownClass(cls):pass
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.dir=pathlib.Path(self.tmp.name);self.web=self.dir/'web';self.counts={}
         self.client=b'fake-client-jar';self.lib=b'common-library';self.lwjgl=b'lwjgl-library';self.asset=b'asset-payload'

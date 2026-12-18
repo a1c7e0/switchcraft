@@ -23,10 +23,11 @@ void sc_result_review(int status, const char *stage,
 bool sc_frame(u64 *down);
 u64 sc_buttons_held(void);
 bool sc_chain(const char *name);
+bool sc_chain_args(const char *name, const char *extra_args);
 void sc_diag_stage(unsigned stage);
-void sc_memory(void);
-void sc_fs_test(void);
-void sc_thread_test(void);
+bool sc_memory(void);
+bool sc_fs_test(void);
+bool sc_thread_test(void);
 void sc_mkdirs(const char *path);
 #ifdef __cplusplus
 }

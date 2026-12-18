@@ -12,11 +12,7 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = (
-    "switch-diagnostics", "java-test", "ffi-test", "zero-services-test",
-    "vulkan-test", "vulkan-present", "java25-test", "switchcraft-java25",
-    "minecraft-launcher",
-)
+APPS = ("switch-diagnostics", "minecraft-launcher", "switchcraft-java25")
 RELEASE = json.loads((ROOT / "config/release.json").read_text())
 TAG = os.environ.get("SWITCHCRAFT_RELEASE_TAG", RELEASE["release_tag"])
 ARCHIVE_NAME = os.environ.get("SWITCHCRAFT_ARCHIVE_NAME", RELEASE["archive_name"])
@@ -82,9 +78,9 @@ def main():
             "switch/mc-runtime/runtimes/openjdk25/lib/security/cacerts" not in runtime_paths):
         raise RuntimeError("Fresh manifest has no Java module image inventory")
     jar_inventory = manifest.get("runtime_and_test_jars", [])
-    if (not isinstance(jar_inventory, list) or len(jar_inventory) != 20 or
+    if (not isinstance(jar_inventory, list) or len(jar_inventory) != 17 or
             len({entry.get("path") for entry in jar_inventory}) != len(jar_inventory)):
-        raise RuntimeError("Fresh manifest must inventory exactly twenty runtime/test JARs")
+        raise RuntimeError("Fresh manifest must inventory exactly seventeen runtime/test JARs")
     source_path = ROOT / "dist" / SOURCE_NAME
     source_record = next((entry for entry in manifest.get("artifacts", [])
                           if entry["name"] == SOURCE_NAME), None)
@@ -97,7 +93,7 @@ def main():
     artifact_records = {record["name"]: record for record in manifest["artifacts"]
                         if record["name"].endswith(".nro")}
     if {f"{app}.nro" for app in APPS} != set(artifact_records):
-        raise RuntimeError("Manifest NRO inventory does not match the nine required applications")
+        raise RuntimeError("Manifest NRO inventory does not match the three required applications")
     records_by_path = {entry["path"]: entry for entry in manifest["sd_resources"]}
     records_by_path.update({entry["path"]: entry for entry in runtime_image})
     if len(records_by_path) != len(manifest["sd_resources"]) + len(runtime_image):
@@ -150,7 +146,7 @@ def main():
     if core_record is None or core_record["sha256"] != core_lock["sha256"]:
         raise RuntimeError("The installed LWJGL 3.4.3 core JAR is missing or differs from the pinned artifact")
     if set(name for name in selected if name.endswith(".nro")) != expected_nros:
-        raise RuntimeError("Final payload does not contain exactly the nine required NROs")
+        raise RuntimeError("Final payload does not contain exactly the three required NROs")
     if any(not (name.startswith("switch/") or name in {"README.md", "START_HERE.md"})
            for name in selected):
         raise RuntimeError("SD package contains content outside switch/ and its short instructions")
@@ -173,37 +169,29 @@ def main():
               f"[{SOURCE_NAME}]({release_url}/{SOURCE_NAME}). Hardware execution is not established by this package.\n")
     selected["README.md"] = readme.encode()
     selected["START_HERE.md"] = (
-        "# Switchcraft R5 device test package\n\n"
+        "# Switchcraft Device Test Package (3-NRO Consolidated Stack)\n\n"
         f"Extract this ZIP directly into the SD root: [download the package]({release_url}/{ARCHIVE_NAME}). "
         "Merge folders and preserve existing saves/configuration. Use Switch 1, Atmosphere, "
-        "and application-mode hbmenu. The required applications are under switch/.\n\n"
-        "## Focused R5 device run\n\n"
-        "Before starting, record Switch firmware, Atmosphere and hbmenu versions. For every "
-        "Java 25 attempt, launch a fresh application-mode hbmenu process and start only one "
-        "test. Let its result screen finish, close the app normally with +, then close and "
-        "reopen hbmenu before the next attempt. Record the approximate wait time and result.\n\n"
-        "| Order | App and action | Continue when |\n"
+        "and **application-mode hbmenu** (hold R over a game title). The three core NROs are under `switch/`:\n"
+        "- `switch/minecraft-launcher/minecraft-launcher.nro`\n"
+        "- `switch/switch-diagnostics/switch-diagnostics.nro`\n"
+        "- `switch/switchcraft-java25/switchcraft-java25.nro`\n\n"
+        "## Recommended: 1-Click AutoTest + Wi-Fi Log Export (No SD Card Removal)\n\n"
+        "1. Open `minecraft-launcher.nro` in application-mode hbmenu.\n"
+        "2. Open **Test Suite / 实机测试** and press **X** (`Run All (13)` / `一键全部测试`).\n"
+        "3. `envSetNextLoad` automatically runs each of the 13 diagnostic steps in a clean isolated process and returns to `minecraft-launcher.nro` after completion (or press **Y** `Resume` after any crash).\n"
+        "4. Open **Logs & Wi-Fi / 日志与Wi-Fi**, press **Y** (`Start Wi-Fi` / `启动服务`), then open `http://<switch-ip>:8080/` from your phone or PC on the same Wi-Fi to browse logs or download `switchcraft-feedback.zip` directly.\n\n"
+        "## Manual Per-Process Matrix\n\n"
+        "If running tests manually outside AutoTest, launch a fresh process for each Java 25 action:\n\n"
+        "| Order | NRO and mode | Pass marker |\n"
         "| --- | --- | --- |\n"
-        "| 1 | Fresh `java25-test`, A | Continue only if the result shows `Hello from Horizon Java 25`. |\n"
-        "| 2 | Fresh `java25-test`, X | Run only after A passes; record the JNI/FFM suite result. |\n"
-        "| 3 | Fresh `java25-test`, Y | Run only after X passes; record the startup-agent result. |\n"
-        "| 4 | Fresh `switchcraft-java25`, A | Run after standalone A/X/Y pass; record the combined Hello result. |\n"
-        "| 5 | Fresh `switchcraft-java25`, X | Run only after combined A passes; record the SDL JNI/FFM result. |\n"
-        "| 6 | Fresh `switchcraft-java25`, Y | Run only after combined X passes; record LWJGL core, SDL, and Vulkan FFM markers/results. |\n"
-        "| 7 | Fresh `switchcraft-java25`, B | After standalone and combined A/X/Y pass; require `PRESENTATION_PASS frames=60` and VMA allocator init/destroy. |\n"
-        "| 8 | Fresh `switchcraft-java25`, R | After the same prerequisites; require FreeType and OpenAL loopback pass markers. No physical audio output is tested. |\n"
-        "| 9 | Fresh `switchcraft-java25`, L | After the same prerequisites; require STB PNG, shaderc, SPIR-V Cross and utilities pass markers. |\n"
-        "| Optional | `zero-services-test`, L | R4 launch and L memory-probe passed; repeat only if useful and record separately. |\n\n"
-        "Use a new application process for every row. If a prerequisite fails, leave dependent actions untested. After the attempts, export "
-        "all logs and unique tick-named VM captures. `java25-test.log` may append across runs, "
-        "so preserve each attempt's stdout/stderr capture. The collector below exports its "
-        "allowlisted logs, including `hs_err_pid*.log` in the two Java 25 app folders. "
-        "Review and attach Atmosphere/system crash reports separately if present. "
-        "Cross-builds and host results are not device passes.\n\n"
-        "For licensing and reproducibility, download the matching separate source companion "
-        f"[{SOURCE_NAME}]({release_url}/{SOURCE_NAME}). To export allowed diagnostic logs, run "
-        "`python3 switch/mc-runtime/tools/collect-feedback.py --sd-root /path/to/SD "
-        "--output ./switchcraft-feedback.zip` on a PC; choose an output path outside the SD card.\n"
+        "| 1–5 | `switch-diagnostics` (Platform, FFI/W^X/VMEM, NVK offscreen, Snapshot-6 profile, SDL3/VI present) | `[PASS]` / `PRESENTATION_PASS frames=60` |\n"
+        "| 6–8 | `switchcraft-java25` Standalone (`Hello`, `JNI/FFM`, `JVMTI Agent`) | `Hello from Horizon Java 25`, `JAVA25 JNI FFM SUITE PASS`, `JAVA25_AGENT_SMOKE_PASS` |\n"
+        "| 9–13 | `switchcraft-java25` Combined (`Hello`, `SDL FFM`, `LWJGL+Vulkan`, `VMA+Present`, `FreeType+OpenAL`, `STB+Shaderc+SPVC`) | Step-specific `PASS` markers in `mc-runtime/logs/` |\n\n"
+        "Offline PC log collection fallback: `python3 switch/mc-runtime/tools/collect-feedback.py --sd-root /path/to/SD --output ./switchcraft-feedback.zip`. "
+        "Download the matching separate source companion "
+        f"[{SOURCE_NAME}]({release_url}/{SOURCE_NAME}) for licensing and reproducibility. "
+        "Cross-builds and host results are not device passes.\n"
     ).encode()
     selected["switch/mc-runtime/tools/collect-feedback.py"] = (ROOT / "tools/collect-feedback.py").read_bytes()
 

@@ -45,7 +45,7 @@ JNIEXPORT jint JNICALL Java_LwjglCoreReference_checkProvider(JNIEnv *env, jclass
 """)
             host_jni = ROOT / ".deps/host-jdk25/jdk-25.0.5+8/include"
             host_cc = subprocess.check_output(["cc", "-print-prog-name=cc"], text=True).strip()
-            probe_library = ROOT / "build/lwjgl-core/host/liblwjgl_probe.so"
+            probe_library = tmp / "liblwjgl_probe.so"
             subprocess.run([host_cc, "-std=c11", "-fPIC", "-shared",
                             "-I", str(host_jni), "-I", str(host_jni / "linux"),
                             "-I", str(ROOT / "include"), str(probe),
@@ -108,7 +108,7 @@ public class LwjglCoreReference {
             subprocess.run([str(JDK / "javac"), "--release", "25", "-cp", str(jar), "-d", str(tmp), str(source)], check=True)
             subprocess.run([str(JDK / "java"), "--enable-native-access=ALL-UNNAMED",
                             "-Dorg.lwjgl.util.NoHashChecks=true",
-                            f"-Djava.library.path={ROOT / 'build/lwjgl-core/host'}",
+                            f"-Djava.library.path={tmp}:{ROOT / 'build/lwjgl-core/host'}",
                             "-cp", f"{jar}:{tmp}", "LwjglCoreReference"], cwd=ROOT, check=True)
 
 

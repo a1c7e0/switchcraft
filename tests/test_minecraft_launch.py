@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.host_compile_cache import compile_cached
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "26.4-snapshot-6"
 CLIENT_PATH = "com/mojang/minecraft/26.4-snapshot-6/minecraft-26.4-snapshot-6-client.jar"
@@ -13,19 +15,24 @@ CLIENT_PATH = "com/mojang/minecraft/26.4-snapshot-6/minecraft-26.4-snapshot-6-cl
 class MinecraftLaunchRequestTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory()
-        cls.binary = pathlib.Path(cls.temp.name) / "minecraft-launch-host"
-        subprocess.run([
-            "g++", "-std=c++17", "-O0", "-Wall", "-Wextra", "-Werror",
-            "-Iinclude", "-Ivendor", "-Isrc", "tests/minecraft_launch_host.cpp",
-            "src/minecraft_launch_request.cpp", "src/instances.cpp", "src/install.cpp",
-            "src/download.cpp", "src/prism_metadata.cpp", "src/metadata.cpp",
-            "-lcurl", "-lcrypto", "-pthread", "-o", str(cls.binary),
-        ], cwd=ROOT, check=True, timeout=120)
+        cls.binary = compile_cached(
+            ["g++", "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Ivendor", "-Isrc"],
+            [
+                "tests/minecraft_launch_host.cpp",
+                "src/minecraft_launch_request.cpp",
+                "src/instances.cpp",
+                "src/install.cpp",
+                "src/download.cpp",
+                "src/prism_metadata.cpp",
+                "src/metadata.cpp",
+            ],
+            link_args=["-lcurl", "-lcrypto", "-pthread"],
+            stem="minecraft-launch-host",
+        )
 
     @classmethod
     def tearDownClass(cls):
-        cls.temp.cleanup()
+        pass
 
     def fixture(self, base):
         runtime, shared = base / "runtime", base / "shared"

@@ -1,3 +1,4 @@
+#include "diagnostics_internal.h"
 #include "platform.h"
 #include <vulkan/vulkan.h>
 #include <stdio.h>
@@ -35,7 +36,8 @@ static int memory_type(const VkPhysicalDeviceMemoryProperties *p,uint32_t mask,V
 }
 /* Returns false on a GPU timeout: exit the application, leave pending objects
  * to process teardown instead of destroying resources still in GPU use. */
-static bool test(int mode) {
+bool sc_vulkan_offscreen_run(int mode, bool *gpu_exit_required) {
+    if (gpu_exit_required) *gpu_exit_required = false;
     VkInstance instance=VK_NULL_HANDLE;VkDevice device=VK_NULL_HANDLE;
     VkBuffer buffer=VK_NULL_HANDLE;VkDeviceMemory buffer_mem=VK_NULL_HANDLE,image_mem=VK_NULL_HANDLE;
     VkCommandPool pool=VK_NULL_HANDLE;VkFence fence=VK_NULL_HANDLE;
@@ -176,7 +178,11 @@ static bool test(int mode) {
     sc_log("STAGE GPU fence: submitted mode=%d, waiting up to 5 seconds\n",mode);
     VkResult wait=pWaitForFences(device,1,&fence,VK_TRUE,5000000000ull);
     sc_log("GPU fence -> %d\n",wait);
-    if(wait!=VK_SUCCESS){sc_log("GPU wait failed; exiting without destroying potentially pending resources\n");return false;}
+    if(wait!=VK_SUCCESS){
+        sc_log("GPU wait failed; exiting without destroying potentially pending resources\n");
+        if (gpu_exit_required) *gpu_exit_required = true;
+        return false;
+    }
     CHECK(pMapMemory(device,buffer_mem,0,VK_WHOLE_SIZE,0,&mapped));
     VkMappedMemoryRange range={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,.memory=buffer_mem,.offset=0,.size=VK_WHOLE_SIZE};
     CHECK(pInvalidateMappedMemoryRanges(device,1,&range));
@@ -202,17 +208,22 @@ done:
     }
     if(instance&&pDestroyInstance)pDestroyInstance(instance,NULL);
     sc_log("NVK mode %d: %s\n",mode,passed?"PASS":"NOT PASSED");
-    return true;
+    return passed;
 }
-int main(void) {
-    sc_init("vulkan-test");
-    sc_log("A: enumerate GPU | X: fill/readback | Y: offscreen triangle\nB: diagnostics | +: exit\nExperimental NVK; hardware status NOT TESTED\n");
-    u64 keys;
-    while(sc_frame(&keys)) {
-        if((keys&HidNpadButton_A)&&!test(0))break;
-        if((keys&HidNpadButton_X)&&!test(1))break;
-        if((keys&HidNpadButton_Y)&&!test(2))break;
-        if((keys&HidNpadButton_B)&&sc_chain("switch-diagnostics"))break;
+
+bool sc_vulkan_offscreen_suite(bool *gpu_exit_required) {
+    bool gpu_exit = false;
+    bool ok0 = sc_vulkan_offscreen_run(0, &gpu_exit);
+    if (gpu_exit) {
+        if (gpu_exit_required) *gpu_exit_required = true;
+        return false;
     }
-    sc_exit();return 0;
+    bool ok1 = sc_vulkan_offscreen_run(1, &gpu_exit);
+    if (gpu_exit) {
+        if (gpu_exit_required) *gpu_exit_required = true;
+        return false;
+    }
+    bool ok2 = sc_vulkan_offscreen_run(2, &gpu_exit);
+    if (gpu_exit && gpu_exit_required) *gpu_exit_required = true;
+    return ok0 && ok1 && ok2;
 }

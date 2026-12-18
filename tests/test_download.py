@@ -1,4 +1,5 @@
 import hashlib
+from tests.host_compile_cache import compile_cached
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -44,12 +45,15 @@ class Handler(BaseHTTPRequestHandler):
 class DownloadTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.build = tempfile.TemporaryDirectory()
-        cls.binary = Path(cls.build.name) / "download-host"
-        flags = subprocess.check_output(["pkg-config", "--cflags", "--libs", "libcurl", "openssl"], text=True)
-        subprocess.run(["g++", "-std=c++17", "-O2", "-pthread", "-I", str(ROOT / "src"),
-                        str(ROOT / "src/download.cpp"), str(ROOT / "tests/download_host.cpp"),
-                        "-o", str(cls.binary), *shlex.split(flags)], check=True)
+        flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "libcurl", "openssl"], text=True))
+        cflags = [f for f in flags if not f.startswith("-l") and not f.startswith("-L")]
+        libs = [f for f in flags if f.startswith("-l") or f.startswith("-L")]
+        cls.binary = compile_cached(
+            ["g++", "-std=c++17", "-O2", "-pthread", "-I", str(ROOT / "src"), *cflags],
+            ["src/download.cpp", "tests/download_host.cpp"],
+            link_args=libs,
+            stem="download-host",
+        )
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -79,7 +83,6 @@ class DownloadTests(unittest.TestCase):
         cls.tls_server.server_close()
         cls.tls_thread.join(timeout=3)
         cls.tls_build.cleanup()
-        cls.build.cleanup()
 
     def call(self, *args):
         return subprocess.run([str(self.binary), *map(str, args)], capture_output=True, text=True, timeout=20)

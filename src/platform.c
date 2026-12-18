@@ -208,16 +208,24 @@ void sc_exit(void) {
     console_enabled=false;
 }
 u64 sc_buttons_held(void) { return padGetButtons(&pad); }
-bool sc_chain(const char *name) {
-    char path[256]; snprintf(path,sizeof(path),"sdmc:/switch/%s/%s.nro",name,name);
+bool sc_chain_args(const char *name, const char *extra_args) {
+    char path[256];
+    char argv_line[1024];
+    if (!name || !*name) return false;
+    snprintf(path,sizeof(path),"sdmc:/switch/%s/%s.nro",name,name);
     FILE *f=fopen(path,"rb");
     if (!f) {sc_log("Cannot open %s: errno=%d\n",path,errno); return false;}
     fclose(f);
-    Result rc=envSetNextLoad(path,path);
-    sc_log("envSetNextLoad(%s) = 0x%x\n",path,rc);
+    if (extra_args && *extra_args)
+        snprintf(argv_line,sizeof(argv_line),"%s %s",path,extra_args);
+    else
+        snprintf(argv_line,sizeof(argv_line),"%s",path);
+    Result rc=envSetNextLoad(path,argv_line);
+    sc_log("envSetNextLoad(%s) = 0x%x\n",argv_line,rc);
     return R_SUCCEEDED(rc);
 }
-void sc_memory(void) {
+bool sc_chain(const char *name) { return sc_chain_args(name, NULL); }
+bool sc_memory(void) {
     u64 total=0,used=0;
     Result a=svcGetInfo(&total,InfoType_TotalMemorySize,CUR_PROCESS_HANDLE,0);
     Result b=svcGetInfo(&used,InfoType_UsedMemorySize,CUR_PROCESS_HANDLE,0);
@@ -236,15 +244,16 @@ void sc_memory(void) {
         (unsigned long long)system_total,(unsigned long long)system_used,c,d);
     const size_t size=4*1024*1024;
     volatile unsigned char *p=malloc(size);
-    if (!p) {sc_log("4 MiB allocation FAILED\n"); return;}
+    if (!p) {sc_log("4 MiB allocation FAILED\n"); return false;}
     for(size_t i=0;i<size;i++)p[i]=0xa5;
     bool ok=true; for(size_t i=0;i<size;i++) if(p[i]!=0xa5) {ok=false; break;}
     free((void *)p); sc_log("4 MiB allocation/write/read/free: %s\n",ok?"PASS":"FAIL");
+    return ok && R_SUCCEEDED(a) && R_SUCCEEDED(b);
 }
-void sc_fs_test(void) {
+bool sc_fs_test(void) {
     const char *path=SC_ROOT "/diagnostic.tmp";
     FILE *f=fopen(path,"wx");
-    if(!f) {sc_log("SD create-exclusive FAILED errno=%d; existing file preserved\n",errno); return;}
+    if(!f) {sc_log("SD create-exclusive FAILED errno=%d; existing file preserved\n",errno); return false;}
     const char text[]="Switchcraft SD roundtrip\n";
     bool ok=fwrite(text,1,sizeof(text),f)==sizeof(text);
     if(fclose(f)!=0)ok=false;
@@ -252,20 +261,23 @@ void sc_fs_test(void) {
     if(f) {ok &= fread(buffer,1,sizeof(buffer),f)==sizeof(buffer); fclose(f);} else ok=false;
     ok &= memcmp(buffer,text,sizeof(text))==0;
     int rc=remove(path);
+    if(rc!=0)ok=false;
     sc_log("SD write/read/compare: %s; remove=%d errno=%d\n",ok?"PASS":"FAIL",rc,errno);
+    return ok;
 }
 static void worker(void *arg) {
     unsigned *value=arg;
     for(unsigned i=1;i<=1000;i++) *value+=i;
 }
-void sc_thread_test(void) {
+bool sc_thread_test(void) {
     Thread thread; unsigned value=0;
     Result rc=threadCreate(&thread,worker,&value,NULL,64*1024,0x2c,-2);
     sc_log("threadCreate=0x%x\n",rc);
-    if(R_FAILED(rc))return;
+    if(R_FAILED(rc))return false;
     rc=threadStart(&thread);
     if(R_SUCCEEDED(rc)) rc=threadWaitForExit(&thread);
-    sc_log("thread start/join=0x%x sum=%u expected=500500: %s\n",rc,value,
-        R_SUCCEEDED(rc)&&value==500500?"PASS":"FAIL");
+    bool ok = R_SUCCEEDED(rc) && value==500500;
+    sc_log("thread start/join=0x%x sum=%u expected=500500: %s\n",rc,value,ok?"PASS":"FAIL");
     threadClose(&thread);
+    return ok;
 }

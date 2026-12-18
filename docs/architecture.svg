@@ -83,7 +83,7 @@
 <g id="node7" class="node">
 <title>mini</title>
 <path fill="#e1f1ec" stroke="black" d="M785,-61C785,-61 638,-61 638,-61 632,-61 626,-55 626,-49 626,-49 626,-37 626,-37 626,-31 632,-25 638,-25 638,-25 785,-25 785,-25 791,-25 797,-31 797,-37 797,-37 797,-49 797,-49 797,-55 791,-61 785,-61"/>
-<text text-anchor="middle" x="711.5" y="-39.3" font-family="Helvetica,sans-Serif" font-size="14.00">Java 8 diagnostic NRO</text>
+<text text-anchor="middle" x="711.5" y="-39.3" font-family="Helvetica,sans-Serif" font-size="14.00">13&#45;step AutoTest &amp; Wi&#45;Fi HTTP</text>
 </g>
 <!-- diag&#45;&gt;mini -->
 <g id="edge5" class="edge">

@@ -1,4 +1,7 @@
-# R5 device retest package
+# R5 device retest package (Historical Snapshot)
+
+> [!NOTE]
+> Historical release record from 2026-11-13 (9-NRO / R5 era). Current `main` has consolidated into 3 core NROs with Java 25 only and AutoTest + Wi-Fi log export; see [SD_TEST_PACKAGE.md](SD_TEST_PACKAGE.md).
 
 Published release:
 [`test-suite-2026-11-13-r5`](https://github.com/a1c7e0/switchcraft/releases/tag/test-suite-2026-11-13-r5).

@@ -1,13 +1,13 @@
 from pathlib import Path
 import subprocess,tempfile,unittest,json
+from tests.host_compile_cache import compile_cached
 ROOT=Path(__file__).resolve().parents[1]
 class ConfigTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
-  cls.tmp=tempfile.TemporaryDirectory();cls.exe=Path(cls.tmp.name)/'config'
-  subprocess.run(['g++','-std=c++17','-O1','-Ivendor','-Isrc','tests/config_host.cpp','src/metadata.cpp','-o',str(cls.exe)],cwd=ROOT,check=True)
+  cls.exe=compile_cached(['g++','-std=c++17','-O1','-Ivendor','-Isrc'],['tests/config_host.cpp','src/metadata.cpp'],stem='config-host')
  @classmethod
- def tearDownClass(cls):cls.tmp.cleanup()
+ def tearDownClass(cls):pass
  def test_preferences_preserve_unknown_settings_and_do_not_follow_stale_stage(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);p=root/'launcher.json';other=root/'save';other.write_bytes(b'untouched')

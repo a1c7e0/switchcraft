@@ -17,7 +17,7 @@ addresses; it does not implement each Java binding signature. Vulkan exposes
 only global `vkGetInstanceProcAddr`; device functions remain under Vulkan's
 normal dispatch. `tests/test_sdl_exports.py` checks fixture intersection and
 regenerates the real table with the pinned AArch64 compiler. The
-`vulkan-present` NRO links the same table, `scripts/verify-native-link.py`
+`switch-diagnostics` NRO links the same table, `scripts/verify-native-link.py`
 checks linked functions and absence of GL/EGL entry points, and unknown names
 return NULL.
 

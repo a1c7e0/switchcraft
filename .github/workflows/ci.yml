@@ -1,0 +1,28 @@
+name: Host CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  host-fast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ gcc pkg-config libcurl4-openssl-dev libssl-dev zlib1g-dev fonts-noto-cjk fonts-dejavu-core
+      - name: Build host tools and run fast parallel test suite
+        run: |
+          make -j"$(nproc)" build/switchcraft-inspect build/launcher-preview build/switchcraft-install
+          python3 scripts/run-host-tests.py --fast --ci-host-only
+      - name: Render UI preview smoke check
+        run: |
+          mkdir -p build/ui-preview
+          ./build/launcher-preview /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf build/ui-preview/zh-instances.ppm instances dark zh /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+          ./build/launcher-preview /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf build/ui-preview/en-tests.ppm tests light en /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc

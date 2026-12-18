@@ -123,25 +123,16 @@ jobs:
                   raise SystemExit('SD ZIP must contain only switch/, short instructions and its manifest')
               required = {
                   'switch/switch-diagnostics/switch-diagnostics.nro',
-                  'switch/java-test/java-test.nro',
-                  'switch/ffi-test/ffi-test.nro',
-                  'switch/zero-services-test/zero-services-test.nro',
-                  'switch/vulkan-test/vulkan-test.nro',
-                  'switch/vulkan-present/vulkan-present.nro',
-                  'switch/java25-test/java25-test.nro',
                   'switch/switchcraft-java25/switchcraft-java25.nro',
                   'switch/minecraft-launcher/minecraft-launcher.nro',
                   'switch/mc-runtime/tests/java25-hello.jar',
                   'switch/mc-runtime/tests/java25-tests.jar',
-                  'switch/mc-runtime/tests/diagnostic-tests.jar',
-                  'switch/mc-runtime/tests/dependency.jar',
                   'switch/mc-runtime/tests/java25-agent-smoke-agent.jar',
                   'switch/mc-runtime/tests/java25-agent-smoke-app.jar',
                   'switch/mc-runtime/tests/switchcraft-native-smoke.jar',
                   'switch/mc-runtime/libraries/lwjgl-3.4.3.jar',
                   'switch/mc-runtime/launchers/switchcraft-launcher-bridge.jar',
                   'switch/mc-runtime/launchers/switchcraft-lwjgl-horizon.jar',
-                  'switch/mc-runtime/runtimes/minijvm/minijvm_rt.jar',
                   'switch/mc-runtime/runtimes/openjdk25/lib/modules',
                   'switch/mc-runtime/runtimes/openjdk25/lib/security/cacerts',
                   'switch/mc-runtime/tools/collect-feedback.py',
@@ -207,13 +198,13 @@ jobs:
               if any(n.endswith(('.elf','.o','.a','.debug','.tar.gz')) for n in names):
                   raise SystemExit('SD ZIP must not contain build/debug/source archive files')
               nro_paths = sorted(n for n in names if n.endswith('.nro'))
-              if len(nro_paths) != 9:
-                  raise SystemExit(f'expected exactly nine NROs, found {len(nro_paths)}')
+              if len(nro_paths) != 3:
+                  raise SystemExit(f'expected exactly three NROs, found {len(nro_paths)}')
               jars = [n for n in names if n.startswith('switch/mc-runtime/') and n.endswith('.jar')]
               jar_inventory = manifest_obj.get('runtime_and_test_jars', [])
               jar_paths = {item.get('path') for item in jar_inventory if isinstance(item, dict)}
-              if len(jar_inventory) != 20 or len(jar_paths) != len(jar_inventory) or set(jars) != jar_paths:
-                  raise SystemExit('twenty runtime/test JARs must exactly match the ZIP inventory')
+              if len(jar_inventory) != 17 or len(jar_paths) != len(jar_inventory) or set(jars) != jar_paths:
+                  raise SystemExit('seventeen runtime/test JARs must exactly match the ZIP inventory')
               for item in jar_inventory:
                   raw = z.read(item['path'])
                   if digest(raw) != item.get('sha256'):

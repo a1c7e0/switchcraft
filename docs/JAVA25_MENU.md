@@ -1,20 +1,15 @@
-# Java 25 diagnostic menu
+# Java 25 diagnostic menu and CLI runner
 
-The combined `switchcraft-java25` application writes its detailed startup
-diagnostics to `sdmc:/switch/mc-runtime/logs/switchcraft-java25.log`. After
-startup checks, it replaces the scrolled console view with a short menu that
-shows the source revision, hardware status, and every controller action. This
-keeps the menu visible while waiting for input without adding repeated output
-to the SD log.
+`switchcraft-java25.nro` writes structured startup diagnostics to `sdmc:/switch/mc-runtime/logs/switchcraft-java25.log` and redirects per-run VM output to unique tick-named `switchcraft-java25-vm-<ticks>-stdout.log` and `-stderr.log` captures.
 
-Use application-mode hbmenu. A, X, Y, B, R, or L starts at most one VM attempt
-in the current process; `+` exits without starting a VM. Start A, X, and Y in
-separate fresh application processes. Close with `+` and reopen hbmenu before
-another attempt. A validated pending Minecraft launch request continues to
-autoexecute without pausing at this diagnostic menu. After a VM returns, the
-existing result viewer remains active and waits for `+` to close the process.
+## Execution Modes
 
-The menu text is also covered by `tests/java25_menu_host.c`, which can be
-compiled and run on a host without libnx. Host formatting checks do not verify
-console readability or Java execution on a Switch; hardware status remains
-NOT TESTED until physical-device evidence is collected.
+1. **Automated CLI Mode (`--autotest=<step>` / `--test=<step>`)**:
+   - Invoked directly from `minecraft-launcher.nro` via `envSetNextLoad`.
+   - Supports the 8 Java 25 steps: `jvm-hello`, `jvm-jni-ffm`, `jvm-agent`, `sdl-ffm`, `lwjgl-core`, `font-audio`, `stb-shaders`, `vulkan-vma` (and validated pending Minecraft Demo launches via `launch-request.json`).
+   - Evaluates stdout against required pass markers (`sc_autotest_evaluate_output`), updates `autotest-state.json` atomically, and chains back to the next step or `minecraft-launcher.nro` via `sc_chain_args`.
+2. **Interactive Menu Mode**:
+   - Displays the source revision, `NOT TESTED` hardware status banner, and action choices (`Hello`, `JNI/FFM`, `JVMTI Agent`, `SDL FFM`, `LWJGL+Vulkan`, `VMA+Present`, `FreeType+OpenAL`, `STB+Shaderc+SPVC`).
+   - Enforces at most one JVM invocation per application process (`+` exits cleanly).
+
+Menu choice definitions and bounds are validated on host by `tests/java25_menu_host.c` (`tests/test_java25_menu.py`); AutoTest orchestration and pass-marker evaluation are validated by `tests/autotest_host.cpp` (`tests/test_autotest.py`). Hardware status remains **NOT TESTED**.

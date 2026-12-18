@@ -7,7 +7,7 @@ import subprocess
 ROOT=Path(__file__).resolve().parents[1]
 dk=Path(os.environ.get('DEVKITPRO',ROOT/'.toolchain/opt/devkitpro'))
 nm=dk/'devkitA64/bin/aarch64-none-elf-nm'
-output=subprocess.check_output([str(nm),'--defined-only',str(ROOT/'build/vulkan-present.elf')],text=True)
+output=subprocess.check_output([str(nm),'--defined-only',str(ROOT/'build/switch-diagnostics.elf')],text=True)
 symbols={line.split()[-1] for line in output.splitlines() if line.split()}
 required={'sc_lookup_table','sc_horizon_native_lookup','SDL_CreateWindow','SDL_Vulkan_CreateSurface','vkGetInstanceProcAddr'}
 missing=required-symbols

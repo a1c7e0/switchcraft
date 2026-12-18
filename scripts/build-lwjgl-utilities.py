@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compile pinned LWJGL STB and VMA native modules for host and Horizon."""
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -189,13 +190,40 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", action="store_true", help="build host reference module libraries")
     parser.add_argument("--cross", action="store_true", help="build Horizon AArch64 static provider")
+    parser.add_argument("--force", action="store_true", help="rebuild host provider even if stamp matches")
     args = parser.parse_args()
     if not args.host and not args.cross:
         args.cross = True
-    if args.host:
-        build("host")
-    if args.cross:
-        build("horizon")
+    (ROOT / "build").mkdir(parents=True, exist_ok=True)
+    with open(ROOT / "build/.lock-lwjgl-utilities", "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        if args.host:
+            host_out = ROOT / "build/lwjgl-utilities/host"
+            stamp_file = host_out / ".host-stamp.json"
+            watched = [
+                ROOT / "dependencies.lock.json",
+                ROOT / "scripts/build-lwjgl-utilities.py",
+                ROOT / "src/lwjgl_utilities_resolver.c",
+                ROOT / "include/switchcraft/lwjgl_utilities.h",
+                ARCHIVE_PIN_FILE,
+            ]
+            stamp = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                     for p in watched if p.is_file()}
+            outputs_ok = all((host_out / name).is_file() for name in (
+                "liblwjgl-utilities.a", "liblwjgl_stb.so", "liblwjgl_vma.so", "jni-exports.json"))
+            cached = None
+            if not args.force and outputs_ok and stamp_file.is_file():
+                try:
+                    cached = json.loads(stamp_file.read_text())
+                except (OSError, json.JSONDecodeError):
+                    cached = None
+            if cached == stamp:
+                print(f"host: up to date ({host_out / 'liblwjgl-utilities.a'})")
+            else:
+                build("host")
+                stamp_file.write_text(json.dumps(stamp, sort_keys=True) + "\n")
+        if args.cross:
+            build("horizon")
 
 
 if __name__ == "__main__":

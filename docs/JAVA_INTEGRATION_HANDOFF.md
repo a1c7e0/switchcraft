@@ -1,20 +1,19 @@
 # Java SDK integration handoff
 
-Switchcraft pins `a1c7e0/java-switch` at
-`a0f0e168bb282e9585c0353c3d9b70a7ad043ce8` for the R5 package. The main assistant is authorized
-to edit, commit and push java-switch directly. Use an isolated worktree, focused
-clean commits and immutable full-SHA references; update this pin only as an
-intentional integration change. Actively delegate bounded tasks to `gpt-6-luna`
-with `reasoning_effort` set to `high` and disjoint file ownership. The main
-assistant reviews changes and runs relevant checks, protecting other agents' work. Switchcraft
-owns launcher, LWJGL, SDL/Vulkan and application-native provider integration.
-Owner workflow update (2026-11-09): fix runtime defects, validate, commit and
-push directly to java-switch. Do not create new issues unless explicitly
-requested; issue creation or updates are not a prerequisite. Keep complete
-reproduction steps, logs and validation limits in commits/documentation and
-validate at immutable SHAs. Existing issue links below are historical references.
+## Current Integration Checkpoint (`bb26a97e58342835294eaf5c32605f6542582f57`)
 
-## R5 integration checkpoint
+Switchcraft now pins `a1c7e0/java-switch` at `bb26a97e58342835294eaf5c32605f6542582f57`:
+- Legacy Java 8 / `miniJVM` code, runtime JARs, and standalone external NRO repackaging (`java-test.nro`, `ffi-test.nro`, `zero-services-test.nro`, `java25-test.nro`) have been retired.
+- `java-switch` delivers the verified 10-module OpenJDK 25 Zero runtime (`java.base` + `java.instrument` + desktop/logging/management modules), ABI-1 `libjavaswitch.a` SDK (preserving byte-identical `include/javaswitch/runtime.h`), libffi W^X integration, and the 4 Java 25 test JARs (`java25-hello.jar`, `java25-tests.jar`, `java25-agent-smoke-agent.jar`, `java25-agent-smoke-app.jar`).
+- Switchcraft compiles all 3 consolidated NROs directly from source (`minecraft-launcher.nro`, `switchcraft-java25.nro`, `switch-diagnostics.nro`), links `libjavaswitch.a` and OpenJDK 25 static archives with zero undefined symbols (`scripts/verify-native-link.py`), and orchestrates all 13 isolated steps via `envSetNextLoad` (`--autotest=<step>`).
+- Physical hardware execution of this consolidated stack remains **NOT TESTED**.
+
+---
+
+## Historical R5 integration checkpoint (Superseded Reference)
+
+Historical note: Switchcraft previously pinned `a1c7e0/java-switch` at
+`a0f0e168bb282e9585c0353c3d9b70a7ad043ce8` for the R5 package. Historical R2–R5 checkpoints below are preserved verbatim for context.
 
 R4 physical logs establish genuine VM creation and java.base loader/error paths,
 but Hello, JNI/FFM application tests and the startup agent all stop at application

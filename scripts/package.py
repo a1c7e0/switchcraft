@@ -25,33 +25,25 @@ limitations=['Horizon execution NOT TESTED','Java 25 Zero VM cross-linked in dia
     'Host-only strict Vulkan demo title verified; this is not a Horizon result','NVK Maxwell is experimental/nonconformant',
  'SDL3/VI presentation and libffi W^X closures compiled, awaiting physical tests','LWJGL core JNI, VMA, FreeType/OpenAL loopback, STB, shaderc, and SPIR-V Cross bindings are cross-built, not device-tested; these are focused diagnostics rather than complete game-library coverage',
     'Fabric, account authentication and arbitrary Mods not implemented']
-purposes={'switch-diagnostics.nro':'Native memory, SD, input, threads and next-load menu',
- 'vulkan-test.nro':'NVK transfer/readback and offscreen triangle',
- 'vulkan-present.nro':'Exact snapshot-6 base features, SDL3 gamepad/window and VI swapchain presentation',
- 'minecraft-launcher.nro':'Instance management, Prism install/verify UI, strict Vulkan arguments and explicit Java-25 runtime gate',
- 'java-test.nro':'Independent java-switch Java-8 interpreter diagnostic; not a Java-25 VM',
- 'ffi-test.nro':'AAPCS64 downcalls, libnx W^X upcalls and whole-region memory probe',
- 'zero-services-test.nro':'Standalone OpenJDK native service diagnostic, without a VM',
- 'java25-test.nro':'Independent genuine Java 25 VM A/X/Y diagnostic; Horizon startup untested',
- 'switchcraft-java25.nro':'Genuine Java 25 Hello and JNI/FFM SDL/LWJGL/Vulkan diagnostics with composed provider; Horizon startup untested'}
+purposes={'switch-diagnostics.nro':'Unified native Horizon diagnostics: RAM/SD/threads, AAPCS64 libffi/W^X/VMEM, NVK offscreen triangle, Snapshot-6 Vulkan 1.2 profile, and SDL3/VI swapchain presentation',
+ 'minecraft-launcher.nro':'Bilingual Switch-native GUI launcher, Prism instance/download manager, 13-step envSetNextLoad AutoTest orchestrator, and Wi-Fi LAN HTTP log server',
+ 'switchcraft-java25.nro':'Unified OpenJDK 25 Zero VM host: Minecraft 26.4-snapshot-6 Demo launch + standalone/combined Java 25, JNI/FFM, JVMTI agent, SDL3, LWJGL, Vulkan, VMA, FreeType/OpenAL, STB, and shader diagnostics'}
 for item in records:
-    external=item['name'] in ['java-test.nro','ffi-test.nro','zero-services-test.nro','java25-test.nro']
-    item.update(source_repository='a1c7e0/java-switch' if external else 'a1c7e0/switchcraft', switchcraft_integration_revision=revision)
-    item.update(purpose=purposes[item['name']],source_revision=java_revision if external else revision,java_switch_revision=java_revision,source_dirty=dirty,build_date=now,toolchain=toolchain,
-        bundled_dependencies=['libnx/newlib', 'Pinned NVK/SDL3 or java-switch component as applicable'],tested_environment='Linux cross-build and host checks; NRO not executed',known_limitations=limitations)
+    item.update(source_repository='a1c7e0/switchcraft', switchcraft_integration_revision=revision)
+    item.update(purpose=purposes[item['name']],source_revision=revision,java_switch_revision=java_revision,source_dirty=dirty,build_date=now,toolchain=toolchain,
+        bundled_dependencies=['libnx/newlib', 'Pinned NVK/SDL3, LWJGL/shader/audio native providers, and java-switch ABI-1 OpenJDK 25 runtime as applicable'],tested_environment='Linux cross-build and host checks; NRO not executed',known_limitations=limitations)
 sd=DIST/'COPY_TO_SD'
 if sd.exists():shutil.rmtree(sd)
 for app in verify.APPS:
     dest=sd/'switch'/app;dest.mkdir(parents=True);shutil.copyfile(DIST/(app+'.nro'),dest/(app+'.nro'))
 runtime=sd/'switch/mc-runtime'
-for sub in ['config','logs','runtimes/minijvm','tests','launchers','libraries','profiles','instances/java-smoke','tmp','licenses']:(runtime/sub).mkdir(parents=True,exist_ok=True)
+for sub in ['config','logs','tests','launchers','libraries','profiles','instances/java-smoke','tmp','licenses']:(runtime/sub).mkdir(parents=True,exist_ok=True)
 java_manifest=json.loads((JAVA/'dist/manifest.json').read_text())
 java_zip=JAVA/'dist/java-switch-test-package.zip'
 java_zip_record=next(x for x in java_manifest['artifacts'] if x['name']==java_zip.name)
 if hashlib.sha256(java_zip.read_bytes()).hexdigest()!=java_zip_record['sha256']:raise RuntimeError('Java test ZIP hash mismatch')
 with zipfile.ZipFile(java_zip) as package:
-    (runtime/'runtimes/minijvm/minijvm_rt.jar').write_bytes(package.read('switch/mc-runtime/runtimes/minijvm/minijvm_rt.jar'))
-    for name in ['diagnostic-tests.jar','dependency.jar','java25-tests.jar','java25-hello.jar','java25-agent-smoke-agent.jar','java25-agent-smoke-app.jar']:
+    for name in ['java25-tests.jar','java25-hello.jar','java25-agent-smoke-agent.jar','java25-agent-smoke-app.jar']:
         (runtime/'tests'/name).write_bytes(package.read('switch/mc-runtime/tests/'+name))
 shutil.copyfile(ROOT/'build/switchcraft-native-smoke.jar',runtime/'tests/switchcraft-native-smoke.jar')
 # Install the classpath JARs in the pinned Vulkan Horizon profile. OpenGL is
@@ -127,8 +119,8 @@ with tarfile.open(source,'w:gz',dereference=True) as archive:
     for repository,prefix in [(ROOT,'switchcraft'),(JAVA,'java-switch')]:
         for name in subprocess.check_output(['git','ls-files','-z'],cwd=repository).split(b'\0'):
             if name:archive.add(repository/os.fsdecode(name),arcname=prefix+'/'+os.fsdecode(name))
-    for directory in ['minijvm-source','minijvm','libffi-source']:
-        archive.add(JAVA/'.deps'/directory,arcname='third-party/'+directory)
+    if (JAVA/'.deps/libffi-source').is_dir():
+        archive.add(JAVA/'.deps/libffi-source',arcname='third-party/libffi-source')
     java_lock=json.loads((JAVA/'dependencies.lock.json').read_text())
     add_pinned_source(archive,'OpenJDK 25 upstream',JAVA/'.deps/openjdk25.archive',
         java_lock['openjdk25_source']['sha256'],'third-party/openjdk25-upstream.tar.gz')
@@ -159,7 +151,7 @@ host_result=json.loads((ROOT/'docs/evidence/snapshot6-host-result-2026-11-04.jso
 manifest={'project':'Switchcraft','target':'26.4-snapshot-6','source_revision':revision,'java_switch_revision':java_revision,'source_dirty':dirty,
  'build_date':now,'toolchain':toolchain,'dependency_lock':LOCK,'hardware_verification':'NOT TESTED','java25_horizon_runtime':'CROSS-LINKED; STARTUP NOT TESTED',
  'minecraft_title_on_horizon':'NOT ACHIEVED','host_reference':host_result,'host_reference_note':'Historical host capture; its VM status describes the capture date, not the later cross-linked runtime', 'artifacts':records,'sd_resources':[],
- 'known_limitations':limitations,'not_produced':{'opengl-test.nro':'Legacy branch legacy/1.12.2 only','minecraft-aot-test.nro':'No viable self-contained AOT runtime'},
+ 'known_limitations':limitations,'not_produced':{'opengl-test.nro':'Legacy branch legacy/1.12.2 only','minecraft-aot-test.nro':'No viable self-contained AOT runtime','java-test.nro':'Retired legacy Java 8 miniJVM diagnostic'},
  'release_tag':RELEASE_TAG,
  'runtime_image_modules':profile_modules,'runtime_minecraft_profile':True,
  'source_companions':source_components,
@@ -181,16 +173,12 @@ with zipfile.ZipFile(debug_path,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as deb
         'apps':{item['name']:item['build_id'] for item in records}},indent=2)+'\n')
     for app in verify.APPS:
         debug.write(ROOT/'build'/(app+'.elf'),app+'.elf')
-        # External Java maps must come from the same pinned dependency build;
-        # never reuse an old local map for a newly copied ELF.
-        external={'java-test','ffi-test','zero-services-test','java25-test'}
-        # The SDK importer selects the profile-specific ELF and matching map.
         mapfile=ROOT/'build'/(app+'.elf.map')
         if mapfile.is_file():debug.write(mapfile,app+'.elf.map')
 native_sdk=DIST/'switchcraft-native-sdk.tar.gz'
 with tarfile.open(native_sdk,'w:gz') as sdk:
     for header in ['native_lookup.h','composite_resolver.h','native_symbols_jni.h','lwjgl_core.h',
-                   'lwjgl_utilities.h','font_audio.h','shader_libraries.h']:
+                   'lwjgl_utilities.h','font_audio.h','shader_libraries.h','autotest.h','java25_menu.h']:
         sdk.add(ROOT/'include/switchcraft'/header,arcname='include/switchcraft/'+header)
     sdk_libraries=[
         ('build/libswitchcraft-native.a','lib/libswitchcraft-native.a'),
@@ -238,7 +226,7 @@ for p,purpose in [(source,'Project and corresponding source plus pinned upstream
                    (debug_path,'Matching AArch64 debug ELFs and available linker maps'),
                    (native_sdk,'Experimental AArch64 static relink SDK; requires the listed external devkitPro portlibs')]:
     manifest['artifacts'].append({'name':p.name,'purpose':purpose,'source_revision':revision,'java_switch_revision':java_revision,'source_dirty':dirty,
-        'build_date':now,'toolchain':toolchain,'bundled_dependencies':['Native bring-up applications, original launcher bridge/tests, source and licenses; no Minecraft game files'],
+        'build_date':now,'toolchain':toolchain,'bundled_dependencies':['Consolidated 3-NRO bring-up applications, original launcher bridge/tests, source and licenses; no Minecraft game files'],
         'build_verification':'PASS','tested_environment':'Host archive/hash checks','hardware_verification':'NOT TESTED','known_limitations':limitations,
         'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
 (DIST/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
@@ -246,14 +234,12 @@ report=f'''# Snapshot 6 delivery report
 
 ## A. Implemented
 
-Mainline targets 26.4-snapshot-6 and Vulkan. SDL3/VI swapchain and gamepad probe,
-exact base-feature profile, NVK offscreen tests, Prism instance planning and
-online instance management, and a hash-pinned Vulkan-only class transformation
-exist. Java is owned by the separate java-switch repository at a fixed commit.
-A limited static SDL/Vulkan
-symbol lookup is linked into the presentation probe; it is not a Java loader.
-Session/stage diagnostics, an allowlisted feedback collector and matching debug
-ELFs are included. Physical execution remains NOT TESTED.
+Mainline targets 26.4-snapshot-6 with Java 25 Zero + NVK Vulkan and eliminates the legacy Java 8 miniJVM stack.
+The release is consolidated into three core Switch NRO binaries:
+1. `minecraft-launcher.nro`: Bilingual (Simplified Chinese / English) Switch-native console launcher with split workspace GUI, Prism instance/download planning, 13-step `envSetNextLoad` AutoTest orchestrator, and SD-pull-free Wi-Fi LAN HTTP log server.
+2. `switchcraft-java25.nro`: Unified OpenJDK 25 Zero VM host combining standalone Java 25 / JNI-FFM / JVMTI agent tests with integrated SDL3/LWJGL/Vulkan/VMA/FreeType/OpenAL/STB/shaderc/SPIRV-Cross bring-up and Minecraft Demo execution.
+3. `switch-diagnostics.nro`: Unified native platform, libffi W^X/VMEM, NVK offscreen, Snapshot-6 Vulkan 1.2 feature profile, and SDL3/VI swapchain presentation diagnostics.
+Physical execution remains NOT TESTED.
 
 ## B. Artifacts
 
@@ -267,25 +253,20 @@ for item in manifest['artifacts']:report+=f'| `{item["name"]}` | {item["bytes"]}
 report+='''
 ## C. Build validation
 
-Nine genuine NROs have matching AArch64 ELFs, NRO0/ASET/NACP/icons/build IDs.
-Host tests cover metadata, fake/truncated artifact rejection, feature gates,
-feedback allowlisting, native lookup and a synthetic renderer transformation.
+Three consolidated NROs have matching AArch64 ELFs, NRO0/ASET/NACP/icons/build IDs, and 17 runtime/test JARs.
+Host tests cover metadata, fake/truncated artifact rejection, feature gates, AutoTest orchestration, Wi-Fi HTTP feedback ZIP generation, bilingual anti-aliased UI rendering/hitboxes, and a synthetic Vulkan renderer transformation.
 When SWITCHCRAFT_CLIENT_JAR is supplied, its SHA-1 and renderer-class SHA-256
-are verified and the actual class transformation is checked. Independent runtime
-tests execute Java 8 JARs and Java 25 standard JNI/FFM/options on the host.
+are verified and the actual class transformation is checked.
 See build/host-tests.log and build/java-runtime.log for exact results.
 
 ## D. Hardware
 
-R5 Java application, JNI/FFM and combined-device execution are NOT TESTED.
+R5 consolidated 3-NRO, AutoTest queue, and Java 25 execution are NOT TESTED.
 R4 feedback established that JNI_CreateJavaVM returned and java.base
-class-loading/error paths ran, but Hello, JNI/FFM and agent classes were
-missing. The R4 zero-services launch/main marker and L memory probe passed;
-the R3 zero-services launch failure cause remains unproven. These observations
-do not establish successful Java workload execution. The
-Switch Minecraft title objective is NOT ACHIEVED. The Linux Java 25 llvmpipe
-Vulkan Demo reference did reach the title screen, including the strict Vulkan
-transformation; its screenshot and logs are explicitly labeled HOST ONLY.
+class-loading/error paths ran, while earlier class-loader mismatches were fixed in java-switch.
+The Switch Minecraft title objective is NOT ACHIEVED. The Linux Java 25 llvmpipe
+Vulkan Demo reference reached the title screen including strict Vulkan transformation;
+its capture and logs are explicitly labeled HOST ONLY.
 
 ## E. Installation
 
@@ -295,17 +276,11 @@ SDK are separate assets. Extract the minimal ZIP onto the SD root, preserve
 saves/configuration, and use application-mode hbmenu. No game files or real
 launcher.json are included.
 
-## F. First three hardware sessions
+## F. Automated and Manual Hardware Test Flow
 
-1. One fresh `java25-test` A attempt. Continue to X/Y only when each prerequisite
-   passes; use a new application process for every VM action.
-2. After successful standalone A/X/Y, make combined A, X, then Y attempts,
-   again with a fresh process for every action.
-3. Run optional native and Vulkan checks separately. These do not establish
-   Java 25 execution or Minecraft launch. The Java 8 suite is separate.
-Export mc-runtime/logs.
-The packaged collect-feedback.py creates a new archive of allowlisted logs and
-the manifest. Review it and any separately attached crash reports before sharing.
+1. Recommended: Open `minecraft-launcher.nro` via Application Mode hbmenu (hold R over a game), navigate to **Test Suite / 实机测试**, and press X to run the 13-step isolated AutoTest queue (`envSetNextLoad`). Each step runs in its own fresh process and returns automatically to the launcher.
+2. Export logs without removing the SD card: navigate to **Logs & Wi-Fi / 日志与Wi-Fi**, press Y to start the LAN HTTP server (`http://<switch-ip>:8080/`), and download `switchcraft-feedback.zip` directly from phone/PC.
+3. Offline PC fallback: run `collect-feedback.py --sd-root /path/to/SD --output ./switchcraft-feedback.zip`. Review logs and any Atmosphere/system crash reports before sharing.
 
 ## G. Architecture
 
@@ -314,25 +289,21 @@ and unavailable VM state are explicit; no Linux runtime is bundled for Horizon.
 
 ## H. Limits
 
-Horizon JVM 25 execution and device instrumentation remain open. The focused
+Horizon JVM 25 execution and device instrumentation remain open until tested on console. The focused
 LWJGL, VMA, FreeType/OpenAL, STB, shaderc and SPIR-V Cross providers are
-cross-built but unverified on hardware; complete game-library coverage remains open.
+cross-built and host-verified; complete game-library coverage remains open.
 See docs/JAVA_INTEGRATION_HANDOFF.md and docs/NATIVE_BINDINGS.md for the exact
 SDK boundary, currently linked symbols and integration requests.
-Base Vulkan feature success alone does not establish game compatibility. Fabric
-and arbitrary Mods are not supported. NVK remains experimental on Maxwell.
+Fabric and arbitrary Mods are not supported. NVK remains experimental on Maxwell.
 
 ## I. Next steps
 
-Return native SDL/VI/feature and Java25 A/X/Y/combined Hello logs; resolve actual
-device failures with the independent Java task, then complete static LWJGL/FFM
-and other native bindings before trying the pinned title on the console.
+Run the 13-step AutoTest queue in `minecraft-launcher.nro` and export `switchcraft-feedback.zip` over Wi-Fi to validate native, Java 25, JNI/FFM, and graphics smoke steps on hardware.
 
 ## J. Source and commits
 
-The legacy baseline is preserved on branch legacy/1.12.2. main removes OpenGL and local
-Java implementation ownership, pins java-switch and SDL3, and packages explicit
-source/dependency/runtime/hardware evidence. Documents are English.
+The legacy baseline is preserved on branch legacy/1.12.2. main removes OpenGL and miniJVM/Java 8,
+pins java-switch ABI-1 OpenJDK 25 and SDL3, and packages explicit source/dependency/runtime/hardware evidence.
 
 '''
 report+='```\n'+subprocess.check_output(['git','log','--oneline','-12'],text=True)+'```\n'

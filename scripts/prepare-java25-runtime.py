@@ -74,7 +74,7 @@ def main():
     if manifest['source_revision']!=PIN:raise RuntimeError('Java artifact manifest revision differs from lock')
     artifacts={a['name']:a for a in manifest['artifacts']}
     files=['javaswitch-horizon-sdk.tar.gz','openjdk25-horizon-runtime.tar.gz','java-switch-source.tar.gz',
-           'java-test.nro','ffi-test.nro','zero-services-test.nro','java25-test.nro','java-switch-test-package.zip']
+           'ffi-test.nro','zero-services-test.nro','java25-test.nro','java-switch-test-package.zip']
     for name in files:
         if name not in artifacts or sha(JAVA/'dist'/name)!=artifacts[name]['sha256']:
             raise RuntimeError('Missing or mismatched Java artifact: '+name)

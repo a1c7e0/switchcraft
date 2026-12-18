@@ -6,6 +6,7 @@ backend references which cannot be composed with this SDL3-only program.
 """
 import argparse
 import ctypes.util
+import fcntl
 import hashlib
 import json
 import os
@@ -347,17 +348,46 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", action="store_true", help="build host reference provider from system libraries")
     parser.add_argument("--cross", action="store_true", help="build SDL3-only Switch OpenAL and link proof")
+    parser.add_argument("--force", action="store_true", help="rebuild host provider even if stamp matches")
     args = parser.parse_args()
     if not args.host and not args.cross:
         args.cross = True
-    source = checked_source() if args.cross else None
-    results = {}
-    if args.host:
-        results["host"] = build_host()
-    if args.cross:
-        assert source is not None
-        results["horizon"] = build_cross(source)
-    print(json.dumps(results, indent=2))
+    (ROOT / "build").mkdir(parents=True, exist_ok=True)
+    with open(ROOT / "build/.lock-font-audio", "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        source = checked_source() if args.cross else None
+        results = {}
+        if args.host:
+            freetype = find_host_library("freetype")
+            openal = find_host_library("openal")
+            stamp_file = HOST_OUT / ".host-stamp.json"
+            watched = [
+                ROOT / "dependencies.lock.json",
+                ROOT / "scripts/build-font-audio.py",
+                ROOT / "src/font_audio_resolver.c",
+                ROOT / "include/switchcraft/font_audio.h",
+            ]
+            stamp = {
+                "files": {p.relative_to(ROOT).as_posix(): sha256(p) for p in watched if p.is_file()},
+                "freetype": str(freetype) if freetype else None,
+                "openal": str(openal) if openal else None,
+            }
+            outputs_ok = (HOST_OUT / "libswitchcraft-font-audio.so").is_file() and (HOST_OUT / "build.json").is_file()
+            cached = None
+            if not args.force and outputs_ok and stamp_file.is_file():
+                try:
+                    cached = json.loads(stamp_file.read_text())
+                except (OSError, json.JSONDecodeError):
+                    cached = None
+            if cached == stamp:
+                results["host"] = json.loads((HOST_OUT / "build.json").read_text())
+            else:
+                results["host"] = build_host()
+                stamp_file.write_text(json.dumps(stamp, sort_keys=True) + "\n")
+        if args.cross:
+            assert source is not None
+            results["horizon"] = build_cross(source)
+        print(json.dumps(results, indent=2))
 
 
 if __name__ == "__main__":

@@ -29,7 +29,6 @@ with zipfile.ZipFile(root/'switchcraft-debug-symbols.zip') as debug:
             assert identities['apps'][item['name']]==item['build_id']
             assert debug.read(app+'.elf')==pathlib.Path('build',app+'.elf').read_bytes()
 with tarfile.open(root/source_archive_name) as source:
-    assert source.getmember('third-party/minijvm-source').isdir()
     upstream=source.extractfile('third-party/openjdk25-upstream.tar.gz')
     assert upstream is not None
     java=pathlib.Path(os.environ.get('JAVA_SWITCH_SOURCE','.deps/java-switch'))
@@ -80,10 +79,10 @@ with zipfile.ZipFile(slim_zip) as slim:
     installed={item['path']:item for item in slim_manifest['sd_files']}
     assert slim_names==set(installed)|{'manifest.json','switch/mc-runtime/SD_FILES_SHA256SUMS'}
     assert all(name.startswith('switch/') or name in {'README.md','START_HERE.md','manifest.json'} for name in slim_names)
-    assert len([name for name in slim_names if name.endswith('.nro')])==9
+    assert len([name for name in slim_names if name.endswith('.nro')])==3
     assert {name for name in slim_names if name.startswith('switch/mc-runtime/') and name.endswith('.jar')}=={
         item['path'] for item in slim_manifest['runtime_and_test_jars']}
-    assert len(slim_manifest['runtime_and_test_jars'])==20
+    assert len(slim_manifest['runtime_and_test_jars'])==17
     assert not any(name.startswith(('switchcraft-docs/','minecraft/')) for name in slim_names)
     assert not any(name.endswith(('.elf','.o','.a','.debug','.tar.gz')) for name in slim_names)
     source_record=slim_manifest['source_archive']

@@ -20,7 +20,7 @@
   },
   "java_switch": {
     "url": "https://github.com/a1c7e0/java-switch.git",
-    "revision": "33ccf335249a70348c70ee0d273464eaeadcf458",
+    "revision": "bb26a97e58342835294eaf5c32605f6542582f57",
     "build_profile": "minecraft",
     "runtime_image_modules": [
       "java.base",

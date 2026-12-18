@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -344,26 +345,65 @@ def run_host_smoke(build: pathlib.Path) -> None:
     subprocess.run([str(binary)], check=True)
     print("host: real GLSL -> SPIR-V compilation and SPIRV-Cross stage-input reflection passed")
 
+def _host_outputs_ok(host_build: pathlib.Path) -> bool:
+    required = [
+        host_build / "libswitchcraft-shader-libraries-provider.a",
+        host_build / "shader_libraries_resolver.o",
+        host_build / "shader_libraries_smoke",
+        host_build / "shader_libraries_exports.inc",
+        host_build / "shaderc/libshaderc/libshaderc_combined.a",
+    ] + [host_build / "spirv-cross" / f"libspirv-cross-{m}.a"
+         for m in ("c", "core", "glsl", "hlsl", "msl", "cpp", "reflect")]
+    return all(p.is_file() for p in required)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", action="store_true", help="build host libraries and run real compile/reflection smoke test")
     ap.add_argument("--cross", action="store_true", help="build AArch64 Horizon archives (default)")
+    ap.add_argument("--force", action="store_true", help="rebuild host shader libraries even if stamp matches")
     args = ap.parse_args()
     host = args.host
     cross = args.cross or not host
-    shaderc_src, spvc_src = prepare_sources()
-    retain_licenses()
     build_root = pathlib.Path(os.environ.get("SWITCHCRAFT_SHADER_BUILD_DIR", ROOT / "build/shader-libraries"))
-    if host:
-        configure_build("host", shaderc_src, spvc_src, build_root / "host")
-    if cross:
-        configure_build("horizon", shaderc_src, spvc_src, build_root / "horizon")
-    if host:
-        generate_exports(build_root / "host", pathlib.Path(shutil.which("nm") or "nm"))
-        run_host_smoke(build_root / "host")
-    if cross:
-        generate_exports(build_root / "horizon", pathlib.Path(os.environ.get("DEVKITPRO", ROOT / ".toolchain/opt/devkitpro")) / "devkitA64/bin/aarch64-none-elf-nm")
-    print("shader libraries built with genuine upstream C APIs")
+    build_root.mkdir(parents=True, exist_ok=True)
+    with open(build_root / ".lock-shader-libraries", "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        host_build = build_root / "host"
+        host_stamp_file = host_build / ".host-stamp.json"
+        host_watched = [
+            ROOT / "dependencies.lock.json",
+            ROOT / "scripts/build-shader-libraries.py",
+            ROOT / "patches/shader-libraries-horizon.patch",
+            ROOT / "src/shader_libraries_resolver.c",
+            ROOT / "include/switchcraft/shader_libraries.h",
+            ROOT / "tests/shader_libraries_smoke.c",
+        ]
+        host_stamp = {p.relative_to(ROOT).as_posix(): sha256(p) for p in host_watched if p.is_file()}
+        host_cached = False
+        if host and not args.force and _host_outputs_ok(host_build) and host_stamp_file.is_file():
+            try:
+                host_cached = json.loads(host_stamp_file.read_text()) == host_stamp
+            except (OSError, json.JSONDecodeError):
+                host_cached = False
+        if host_cached and not cross:
+            subprocess.run([str(host_build / "shader_libraries_smoke")], check=True)
+            print("host: cached shader libraries and real GLSL -> SPIR-V smoke check passed")
+            return
+        shaderc_src, spvc_src = prepare_sources()
+        retain_licenses()
+        if host and not host_cached:
+            configure_build("host", shaderc_src, spvc_src, host_build)
+        if cross:
+            configure_build("horizon", shaderc_src, spvc_src, build_root / "horizon")
+        if host:
+            if not host_cached:
+                generate_exports(host_build, pathlib.Path(shutil.which("nm") or "nm"))
+            run_host_smoke(host_build)
+            host_stamp_file.write_text(json.dumps(host_stamp, sort_keys=True) + "\n")
+        if cross:
+            generate_exports(build_root / "horizon", pathlib.Path(os.environ.get("DEVKITPRO", ROOT / ".toolchain/opt/devkitpro")) / "devkitA64/bin/aarch64-none-elf-nm")
+        print("shader libraries built with genuine upstream C APIs")
 
 
 if __name__ == "__main__":

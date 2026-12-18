@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.host_compile_cache import compile_cached
+
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIX=ROOT/'tests/fixtures/prism'
 REAL=FIX/'real'
@@ -12,12 +14,13 @@ REAL=FIX/'real'
 class PrismMetadataTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmpbuild=tempfile.TemporaryDirectory()
-        cls.bin=pathlib.Path(cls.tmpbuild.name)/'prism-host'
-        subprocess.run(['g++','-std=c++17','-O0','-I'+str(ROOT/'vendor'),'-I'+str(ROOT/'src'),
-            str(ROOT/'src/metadata.cpp'),str(ROOT/'src/prism_metadata.cpp'),str(ROOT/'tests/prism_metadata_host.cpp'),'-o',str(cls.bin)],check=True)
+        cls.bin=compile_cached(
+            ['g++','-std=c++17','-O1','-Ivendor','-Isrc'],
+            ['src/metadata.cpp','src/prism_metadata.cpp','tests/prism_metadata_host.cpp'],
+            stem='prism-host',
+        )
     @classmethod
-    def tearDownClass(cls): cls.tmpbuild.cleanup()
+    def tearDownClass(cls): pass
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.root=pathlib.Path(self.tmp.name)
         (self.root/'instances/demo/patches').mkdir(parents=True)
